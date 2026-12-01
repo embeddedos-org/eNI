@@ -38,7 +38,7 @@ def plot_psd(psd, sample_rate=256, fft_size=256, title="Power Spectral Density")
         import matplotlib.pyplot as plt
         import numpy as np
 
-        freqs = np.linspace(0, sample_rate / 2, len(psd))
+        freqs = np.arange(len(psd)) * (sample_rate / fft_size)
         fig, ax = plt.subplots(figsize=(10, 4))
         ax.semilogy(freqs, psd)
         ax.set_xlabel("Frequency (Hz)")
@@ -49,7 +49,7 @@ def plot_psd(psd, sample_rate=256, fft_size=256, title="Power Spectral Density")
         bands = {"δ": (0.5, 4), "θ": (4, 8), "α": (8, 13), "β": (13, 30), "γ": (30, 100)}
         colors = ["blue", "green", "yellow", "orange", "red"]
         for (name, (lo, hi)), color in zip(bands.items(), colors):
-            mask = (freqs >= lo) & (freqs <= hi)
+            mask = (freqs >= lo) & (freqs < hi)
             ax.fill_between(freqs[mask], psd[mask], alpha=0.2, color=color, label=name)
         ax.legend()
         plt.tight_layout()
