@@ -41,7 +41,7 @@ class ENIBridge:
 
         return {
             "type": "neural_data",
-            "samples": samples[:8],
+            "samples": samples,
             "num_channels": self.channels,
             "timestamp": time.time(),
             "intent": {
