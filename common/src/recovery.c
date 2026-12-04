@@ -32,10 +32,12 @@ bool eni_recovery_should_retry(eni_recovery_t *rec)
     if (rec->current_delay_ms > rec->max_delay_ms)
         rec->current_delay_ms = rec->max_delay_ms;
 
-    /* Add jitter (up to 25% of delay) */
+    /* Add jitter (up to 25% of delay), but never past max_delay_ms */
     if (rec->jitter && rec->current_delay_ms > 0) {
         uint32_t jitter = (uint32_t)(rand() % (int)(rec->current_delay_ms / 4 + 1));
         rec->current_delay_ms += jitter;
+        if (rec->current_delay_ms > rec->max_delay_ms)
+            rec->current_delay_ms = rec->max_delay_ms;
     }
 
     return true;
