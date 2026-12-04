@@ -281,6 +281,12 @@ target_link_libraries(eni_test_json PRIVATE eni_common)
 add_test(NAME eni_json_tests COMMAND eni_test_json)
 set_tests_properties(eni_json_tests PROPERTIES LABELS "unit")
 
+# Recovery (exponential backoff) tests
+add_executable(eni_test_recovery test_recovery.c)
+target_link_libraries(eni_test_recovery PRIVATE eni_common eni_platform)
+add_test(NAME eni_recovery_tests COMMAND eni_test_recovery)
+set_tests_properties(eni_recovery_tests PROPERTIES LABELS "unit")
+
 # Thread safety tests
 add_executable(eni_test_thread_safety test_thread_safety.c)
 target_link_libraries(eni_test_thread_safety PRIVATE eni_common eni_framework eni_platform)
