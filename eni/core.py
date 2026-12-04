@@ -74,7 +74,7 @@ class Decoder:
 
     def decode(self, features: list[float]) -> dict:
         score = sum(abs(f) for f in features) / max(len(features), 1)
-        idx = int(score * len(self.INTENTS)) % len(self.INTENTS)
+        idx = min(int(score * len(self.INTENTS)), len(self.INTENTS) - 1)
         return {"intent": self.INTENTS[idx], "confidence": round(min(score, 1.0), 4)}
 
 
