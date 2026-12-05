@@ -504,3 +504,16 @@ if(ENI_BUILD_EIPC_STREAM)
     add_test(NAME eni_eipc_stream_tests COMMAND eni_test_eipc_stream)
     set_tests_properties(eni_eipc_stream_tests PROPERTIES LABELS "integration")
 endif()
+
+# test_artifact_removal: sliding-window artifact engine (common/dsp). No
+# library builds common/dsp/src, so compile the source into the test.
+add_executable(eni_test_artifact_removal
+    test_artifact_removal.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/../common/dsp/src/artifact_removal.c)
+target_include_directories(eni_test_artifact_removal PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/../common/dsp/include)
+if(UNIX AND NOT APPLE)
+    target_link_libraries(eni_test_artifact_removal PRIVATE m)
+endif()
+add_test(NAME eni_artifact_removal_tests COMMAND eni_test_artifact_removal)
+set_tests_properties(eni_artifact_removal_tests PROPERTIES LABELS "unit")
