@@ -40,9 +40,10 @@ class NeuralStream:
             import pandas as pd
             import numpy as np
             data = self.to_numpy(packets, num_channels)
+            actual_channels = data.shape[1]
             if channel_names is None:
-                channel_names = [f"ch_{i}" for i in range(num_channels)]
-            df = pd.DataFrame(data, columns=channel_names[:num_channels])
+                channel_names = [f"ch_{i}" for i in range(actual_channels)]
+            df = pd.DataFrame(data, columns=channel_names[:actual_channels])
             df["timestamp"] = [p.get("timestamp", i) for i, p in enumerate(packets)]
             return df
         except ImportError:
