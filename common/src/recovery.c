@@ -3,6 +3,7 @@
 
 #include "eni/recovery.h"
 #include "eni/log.h"
+#include <stdint.h>
 #include <stdlib.h>
 
 void eni_recovery_init(eni_recovery_t *rec, int max_retries,
@@ -24,19 +25,52 @@ bool eni_recovery_should_retry(eni_recovery_t *rec)
 
     rec->current_retries++;
 
-    /* Exponential backoff */
-    rec->current_delay_ms = rec->base_delay_ms;
-    for (int i = 1; i < rec->current_retries && rec->current_delay_ms < rec->max_delay_ms; i++)
-        rec->current_delay_ms *= 2;
+    /* Exponential backoff.
+     *
+     * Doubled in 64-bit. The loop runs while the delay is below the cap, so
+     * in uint32_t a delay above UINT32_MAX/2 wrapped to a small number that
+     * was then below the cap and kept: a long backoff silently became a
+     * shorter one than the base delay.
+     */
+    uint64_t delay = rec->base_delay_ms;
+    for (int i = 1; i < rec->current_retries && delay < rec->max_delay_ms; i++)
+        delay *= 2;
 
-    if (rec->current_delay_ms > rec->max_delay_ms)
-        rec->current_delay_ms = rec->max_delay_ms;
+    if (delay > rec->max_delay_ms)
+        delay = rec->max_delay_ms;
 
-    /* Add jitter (up to 25% of delay) */
-    if (rec->jitter && rec->current_delay_ms > 0) {
-        uint32_t jitter = (uint32_t)(rand() % (int)(rec->current_delay_ms / 4 + 1));
-        rec->current_delay_ms += jitter;
+    /* Jitter, up to 25% of the delay, and never past max_delay_ms.
+     *
+     * Below the cap it is added, as it always was. At the cap there is no
+     * room above it, and adding jitter only to clamp it back would hand
+     * max_delay_ms to every caller: during a long outage every client would
+     * retry in lockstep, which is the thundering herd jitter exists to break
+     * up. So at the cap the same bounded jitter is subtracted instead. The
+     * delay stays within the bound either way, and callers stay spread out.
+     *
+     * The addition is 64-bit because delay + delay/4 overflows uint32_t for a
+     * cap above ~3.4e9 ms; the wrapped sum is below the cap, so clamping
+     * would not catch it and the caller would get a very short delay.
+     *
+     * The modulus is taken on uint64_t and bounded by RAND_MAX + 1, so a
+     * spread larger than INT_MAX is no longer cast to int.
+     */
+    if (rec->jitter && delay > 0) {
+        uint64_t spread = delay / 4 + 1;
+        if (spread > (uint64_t)RAND_MAX + 1)
+            spread = (uint64_t)RAND_MAX + 1;
+        uint64_t jitter = (uint64_t)rand() % spread;
+
+        if (delay >= rec->max_delay_ms) {
+            delay -= jitter;            /* jitter <= delay/4, so no underflow */
+        } else {
+            delay += jitter;
+            if (delay > rec->max_delay_ms)
+                delay = rec->max_delay_ms;
+        }
     }
+
+    rec->current_delay_ms = (uint32_t)delay;
 
     return true;
 }
