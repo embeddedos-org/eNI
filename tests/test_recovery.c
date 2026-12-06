@@ -8,6 +8,8 @@
  */
 #include <stdio.h>
 #include <stdlib.h>
+#include <stddef.h>
+#include <stdint.h>
 #include <assert.h>
 #include "eni/recovery.h"
 
@@ -72,8 +74,9 @@ static void test_schedule_without_jitter(void)
     PASS("schedule_without_jitter");
 }
 
-/* Jitter still varies the delay below the cap, and never lowers it under the
- * un-jittered value. */
+/* Below the cap, jitter still varies the delay and never lowers it under the
+ * un-jittered value. (At the cap it moves the other way; see
+ * test_jitter_disperses_at_cap.) */
 static void test_jitter_still_applied(void)
 {
     int varied = 0;
@@ -90,6 +93,62 @@ static void test_jitter_still_applied(void)
     PASS("jitter_still_applied");
 }
 
+/* At the cap the delay must still vary. Clamping an added jitter back down to
+ * max_delay_ms gave every caller exactly max_delay_ms, so during a prolonged
+ * outage every client retried in lockstep -- the thundering herd jitter is
+ * there to break up. */
+static void test_jitter_disperses_at_cap(void)
+{
+    const uint32_t max_ms = 100;
+    uint32_t first = 0;
+    int varied = 0;
+    for (unsigned seed = 1; seed <= SEEDS; seed++) {
+        srand(seed);
+        eni_recovery_t rec;
+        eni_recovery_init(&rec, 12, 10, max_ms);
+        /* Retry 5 onwards is at the cap: 10, 20, 40, 80, then 160 -> 100. */
+        for (int i = 0; i < 6; i++)
+            assert(eni_recovery_should_retry(&rec));
+        uint32_t d = eni_recovery_get_delay_ms(&rec);
+        assert(d <= max_ms);
+        /* Still a backoff, not a collapse: within 25% of the cap. */
+        assert(d >= max_ms - max_ms / 4);
+        if (seed == 1) first = d;
+        else if (d != first) varied = 1;
+    }
+    assert(varied);
+    PASS("jitter_disperses_at_cap");
+}
+
+/* Delays near UINT32_MAX must not wrap. The doubling and the jitter addition
+ * were both done in uint32_t, and a wrapped value lands below the cap, so the
+ * clamp did not catch it and a long backoff became a very short one. */
+static void test_large_delays_do_not_wrap(void)
+{
+    for (unsigned seed = 1; seed <= 200; seed++) {
+        srand(seed);
+
+        /* Cap at the top of the range: jitter must not push the delay over. */
+        eni_recovery_t rec;
+        eni_recovery_init(&rec, 4, UINT32_MAX, UINT32_MAX);
+        while (eni_recovery_should_retry(&rec)) {
+            uint32_t d = eni_recovery_get_delay_ms(&rec);
+            assert(d <= UINT32_MAX);
+            assert(d >= UINT32_MAX - UINT32_MAX / 4);
+        }
+
+        /* Doubling past UINT32_MAX/2: the delay may never fall below base. */
+        eni_recovery_t big;
+        eni_recovery_init(&big, 4, 3000000000u, UINT32_MAX);
+        while (eni_recovery_should_retry(&big)) {
+            uint32_t d = eni_recovery_get_delay_ms(&big);
+            assert(d <= UINT32_MAX);
+            assert(d >= 3000000000u - 3000000000u / 4);
+        }
+    }
+    PASS("large_delays_do_not_wrap");
+}
+
 int main(void)
 {
     printf("=== eNI recovery tests ===\n");
@@ -97,6 +156,8 @@ int main(void)
     test_auto_reconnect_bound();
     test_schedule_without_jitter();
     test_jitter_still_applied();
+    test_jitter_disperses_at_cap();
+    test_large_delays_do_not_wrap();
     printf("=== %d tests passed ===\n", passed);
     return 0;
 }
