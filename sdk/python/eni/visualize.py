@@ -66,11 +66,11 @@ def plot_spectrogram(samples, sample_rate=256, title="Spectrogram"):
 
         data = np.array(samples, dtype=np.float32)
         fig, ax = plt.subplots(figsize=(10, 4))
-        ax.specgram(data, NFFT=256, Fs=sample_rate, noverlap=128, cmap="viridis")
+        Pxx, freqs, bins, im = ax.specgram(data, NFFT=256, Fs=sample_rate, noverlap=128, cmap="viridis")
         ax.set_xlabel("Time (s)")
         ax.set_ylabel("Frequency (Hz)")
         ax.set_title(title)
-        plt.colorbar(ax.images[0], ax=ax, label="Power (dB)")
+        plt.colorbar(im, ax=ax, label="Power (dB)")
         plt.tight_layout()
         return fig
     except ImportError:
