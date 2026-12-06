@@ -35,14 +35,31 @@ class NeuralStream:
             raise ImportError("NumPy is required: pip install numpy")
 
     def to_dataframe(self, packets, num_channels=64, channel_names=None):
-        """Convert packets to a Pandas DataFrame."""
+        """Convert packets to a Pandas DataFrame.
+
+        Column names follow the actual width of the array ``to_numpy()``
+        returns rather than ``num_channels``: packets can carry fewer samples
+        than requested, and naming more columns than the array has is the
+        mismatch reported in #111.
+
+        Two empty-input results are deliberate rather than errors. An empty
+        ``packets`` list yields an empty frame with only a ``timestamp``
+        column, and packets whose ``samples`` are all empty yield a
+        timestamp-only frame with no channel columns. Both say "no channel
+        data" in the shape of the result instead of raising.
+        """
         try:
             import pandas as pd
             import numpy as np
             data = self.to_numpy(packets, num_channels)
+            if data.ndim < 2:
+                # With no packets at all to_numpy() returns a 1-D empty array,
+                # which has no second dimension to read a channel count from.
+                data = data.reshape(len(packets), 0)
+            actual_channels = data.shape[1]
             if channel_names is None:
-                channel_names = [f"ch_{i}" for i in range(num_channels)]
-            df = pd.DataFrame(data, columns=channel_names[:num_channels])
+                channel_names = [f"ch_{i}" for i in range(actual_channels)]
+            df = pd.DataFrame(data, columns=channel_names[:actual_channels])
             df["timestamp"] = [p.get("timestamp", i) for i, p in enumerate(packets)]
             return df
         except ImportError:

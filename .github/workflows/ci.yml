@@ -52,8 +52,13 @@ jobs:
       # there would add its ctypes paths, which need libeni_common and so
       # cannot execute in this job, to that job's coverage denominator.
       # No `|| true`: a failing SDK test must fail the job.
+      # pandas is load-bearing here, not optional convenience: the to_dataframe
+      # tests guard themselves with pytest.importorskip, so dropping this install
+      # turns them into silent skips and the bug they cover could return green.
       - name: SDK tests
-        run: python -m pytest sdk/python/tests/ -v --tb=short
+        run: |
+          pip install pandas
+          python -m pytest sdk/python/tests/ -v --tb=short
       - uses: codecov/codecov-action@v4
         with:
           files: coverage.xml
