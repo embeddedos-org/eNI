@@ -88,6 +88,26 @@ class TestToDataframeColumnCount(unittest.TestCase):
         )
         self.assertEqual(len(df), 2)
 
+    def test_no_packets_returns_empty_frame(self):
+        """An empty packet list must not leak an IndexError from data.shape[1].
+
+        to_numpy([]) returns a 1-D array, so reading shape[1] raised
+        IndexError. Deriving the width from a 1-D array is the edge of the
+        same bug, so it is pinned here rather than left to a caller.
+        """
+        stream = NeuralStream(DummyProvider())
+        df = stream.to_dataframe([], num_channels=64)
+        self.assertEqual(list(df.columns), ["timestamp"])
+        self.assertEqual(len(df), 0)
+
+    def test_packets_with_no_samples_have_no_channel_columns(self):
+        """Packets carrying zero samples give a timestamp-only frame."""
+        stream = NeuralStream(DummyProvider())
+        packets = [{"samples": [], "timestamp": 1.5}, {"samples": [], "timestamp": 2.5}]
+        df = stream.to_dataframe(packets, num_channels=64)
+        self.assertEqual(list(df.columns), ["timestamp"])
+        self.assertEqual(list(df["timestamp"]), [1.5, 2.5])
+
 
 if __name__ == "__main__":
     unittest.main()
