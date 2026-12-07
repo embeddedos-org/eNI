@@ -208,7 +208,8 @@ def main(argv=None):
             if all(w == 0 for w in dst["weights"]) and not all(w == 0 for w in src["weights"]):
                 return False
             back = dequantize_weights(dst["weights"], dst["scale"], dst["zero_point"])
-            if any(abs(w - b) > dst["scale"] for w, b in zip(src["weights"], back)):
+            max_err = dst["scale"] * 0.5 + 1e-6
+            if any(abs(w - b) > max_err for w, b in zip(src["weights"], back)):
                 return False
         return True
 

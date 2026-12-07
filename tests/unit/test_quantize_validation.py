@@ -179,6 +179,30 @@ class TestMainValidation(unittest.TestCase):
             self.assertFalse(os.path.exists(out))
 
 
+    def test_output_validation_rejects_error_between_half_and_full_scale(self):
+        """Dequantized weights that drift more than half a scale step from
+        the originals indicate a corrupted quantization.  Before the fix the
+        tolerance was a full scale step, so errors between scale/2 and scale
+        slipped through."""
+        with tempfile.TemporaryDirectory() as d:
+            inp = os.path.join(d, "m.eni_model")
+            out = os.path.join(d, "o.q")
+            src_weights = [0.1, -0.5, 0.9, -0.05, 0.33, 1.5, -1.2, 0.01]
+            self._write_float_model(inp, src_weights)
+            # scale=0.1 -> max allowed error is 0.05+eps.  Return
+            # dequantized values that are 0.08 off: should fail.
+            drifted = [w + 0.08 for w in src_weights]
+            with patch(
+                "tools.quantize_model.quantize_weights",
+                return_value=([1] * 8, 0.1, 0),
+            ), patch(
+                "tools.quantize_model.dequantize_weights",
+                return_value=drifted,
+            ), self.assertRaises(SystemExit) as cm:
+                main(["-i", inp, "-o", out])
+            self.assertNotEqual(cm.exception.code, 0)
+            self.assertFalse(os.path.exists(out))
+
     def test_zero_weight_layer_accepted_when_source_is_zero(self):
         """A layer whose source weights are all zero should not be rejected
         by _output_valid — the all-zero quantized output is correct."""
