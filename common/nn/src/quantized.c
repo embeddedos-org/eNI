@@ -117,11 +117,12 @@ int eni_quant_conv1d(const eni_quant_tensor_t *input,
             for (uint32_t ci = 0; ci < C_in; ci++) {
                 for (uint32_t k = 0; k < K; k++) {
                     int32_t iw = iw_start + (int32_t)k;
+                    /* Zero padding: a padded position holds the real value
+                     * 0, which quantises to zp_in, so it adds nothing to
+                     * the accumulator. */
                     int32_t in_val = 0;
                     if (iw >= 0 && (uint32_t)iw < W_in) {
                         in_val = (int32_t)input->data[ci * W_in + (uint32_t)iw] - zp_in;
-                    } else {
-                        in_val = -zp_in;
                     }
                     int32_t w_val = (int32_t)weight->data[
                         co * C_in * K + ci * K + k] - zp_w;

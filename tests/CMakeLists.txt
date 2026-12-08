@@ -174,6 +174,21 @@ if(ENI_BUILD_NN)
     set_tests_properties(eni_nn_tests PROPERTIES LABELS "unit")
 endif()
 
+# test_quant_conv1d: INT8 conv1d padding (common/nn). No library builds
+# common/nn/src, so compile the source into the test.
+if(ENI_BUILD_NN)
+    add_executable(eni_test_quant_conv1d
+        test_quant_conv1d.c
+        ${CMAKE_CURRENT_SOURCE_DIR}/../common/nn/src/quantized.c)
+    target_include_directories(eni_test_quant_conv1d PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/../common/nn/include)
+    if(UNIX AND NOT APPLE)
+        target_link_libraries(eni_test_quant_conv1d PRIVATE m)
+    endif()
+    add_test(NAME eni_quant_conv1d_tests COMMAND eni_test_quant_conv1d)
+    set_tests_properties(eni_quant_conv1d_tests PROPERTIES LABELS "unit")
+endif()
+
 # test_decoder: Neural decoder
 if(ENI_BUILD_DECODER)
     add_executable(eni_test_decoder test_decoder.c)
