@@ -54,9 +54,16 @@ static void compute_filter_coeffs(eni_fw_filter_t *f, uint32_t sample_rate)
         break;
     }
     case ENI_FW_FILTER_BANDPASS: {
-        float w0 = 2.0f * (float)M_PI * (f->cfg.low_hz + f->cfg.high_hz) / 2.0f / fs;
-        float bw = 2.0f * (float)M_PI * (f->cfg.high_hz - f->cfg.low_hz) / fs;
-        float alpha = sinf(w0) * sinhf(logf(2.0f) / 2.0f * bw * w0 / sinf(w0));
+        /* Band-pass by the bilinear transform with both edges prewarped, so
+         * the response is exactly -3 dB at low_hz and high_hz at any sample
+         * rate: the analog prototype B s / (s^2 + B s + W0^2) with
+         * B = Wh - Wl and W0 = sqrt(Wl Wh), written in the RBJ form below.
+         * add_filter() has checked 0 < low_hz < high_hz < fs / 2. */
+        float wl = tanf((float)M_PI * f->cfg.low_hz / fs);
+        float wh = tanf((float)M_PI * f->cfg.high_hz / fs);
+        float wc = sqrtf(wl * wh);
+        float w0 = 2.0f * atanf(wc);
+        float alpha = sinf(w0) * (wh - wl) / (2.0f * wc);
         float a0 = 1.0f + alpha;
         f->coeffs_b[0] = alpha / a0;
         f->coeffs_b[1] = 0.0f;
@@ -126,6 +133,12 @@ eni_status_t eni_fw_signal_processor_add_filter(eni_fw_signal_processor_t *sp,
                                                  const eni_fw_filter_config_t *cfg)
 {
     if (!sp || !sp->initialized || !cfg) return ENI_ERR_INVALID;
+
+    /* A band-pass needs a band: 0 < low_hz < high_hz below Nyquist. */
+    if (cfg->type == ENI_FW_FILTER_BANDPASS &&
+        !(cfg->low_hz > 0.0f && cfg->high_hz > cfg->low_hz &&
+          cfg->high_hz < (float)sp->sample_rate / 2.0f))
+        return ENI_ERR_INVALID;
 
     eni_mutex_lock(&sp->lock);
 
