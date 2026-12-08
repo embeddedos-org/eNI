@@ -27,6 +27,17 @@ add_test(NAME eni_framework_tests COMMAND eni_test_framework)
 set_tests_properties(eni_framework_tests PROPERTIES LABELS "unit")
 eni_add_memcheck_target(eni_test_framework)
 
+# test_fw_bandpass: framework signal processor band-pass response
+if(ENI_BUILD_DSP)
+    add_executable(eni_test_fw_bandpass test_fw_bandpass.c)
+    target_link_libraries(eni_test_fw_bandpass PRIVATE eni_common eni_framework)
+    if(UNIX AND NOT APPLE)
+        target_link_libraries(eni_test_fw_bandpass PRIVATE m)
+    endif()
+    add_test(NAME eni_fw_bandpass_tests COMMAND eni_test_fw_bandpass)
+    set_tests_properties(eni_fw_bandpass_tests PROPERTIES LABELS "unit")
+endif()
+
 add_executable(eni_test_providers test_providers.c)
 target_link_libraries(eni_test_providers PRIVATE eni_common eni_providers)
 add_test(NAME eni_provider_tests COMMAND eni_test_providers)
