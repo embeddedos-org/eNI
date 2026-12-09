@@ -4,9 +4,24 @@
 Fail-closed by design (eNI#40): the tool either quantizes the model it was
 given or refuses with a non-zero exit. It never writes a placeholder model
 while reporting success.
+
+Output validation
+-----------------
+Before anything is written, every layer is dequantized and compared with the
+weights it came from. Symmetric round-to-nearest INT8 cannot move a weight by
+more than half a scale step, so a residual above ``scale * (0.5 + 1e-6)``
+means the quantized layer does not encode its input and the tool exits
+non-zero without writing the output. The tolerance is relative to the layer
+scale so that it stays meaningful for small-magnitude layers. Models whose
+residuals sit between half a scale step and a full scale step were accepted
+before eNI#119 and are now refused.
+
+The scale is rounded to float32 before quantizing, so the value validated
+here is the value the model file stores and a consumer decodes with.
 """
 
 import argparse
+import math
 import os
 import struct
 import sys
@@ -29,7 +44,19 @@ def quantize_weights(weights, bits=8):
         return [0] * len(weights), 1.0, 0
 
     qmax = (1 << (bits - 1)) - 1
-    scale = abs_max / qmax
+    # Round the scale to the float32 the model file actually stores, and
+    # quantize against that value. Otherwise the tool validates with a
+    # float64 scale the consumer never sees: for weights
+    # [1.9999998807907104, 0.3543306887149811] the in-memory residual is
+    # 0.499999925 * scale but decoding the written file gives
+    # 0.500001183 * stored_scale, which is outside the bound validation
+    # just certified (CodeRabbit on #120).
+    scale = struct.unpack("<f", struct.pack("<f", abs_max / qmax))[0]
+    if scale == 0.0 or not math.isfinite(scale):
+        # Denormal-tiny or non-finite input: no usable scale exists. Return
+        # the all-zero shape, which _output_valid() rejects against non-zero
+        # source weights, so the tool fails closed instead of writing it.
+        return [0] * len(weights), 1.0, 0
 
     quantized = []
     for w in weights:
@@ -208,7 +235,16 @@ def main(argv=None):
             if all(w == 0 for w in dst["weights"]) and not all(w == 0 for w in src["weights"]):
                 return False
             back = dequantize_weights(dst["weights"], dst["scale"], dst["zero_point"])
-            if any(abs(w - b) > dst["scale"] for w, b in zip(src["weights"], back)):
+            # Round-to-nearest symmetric quantization cannot move a weight
+            # by more than half a scale step; the 1e-6 is a *relative*
+            # slack for float rounding in the comparison.  Keeping it
+            # proportional to the scale matters: a fixed absolute epsilon
+            # swamps the bound on small-magnitude layers (at abs_max=1e-5
+            # the scale is 7.9e-8, so a fixed 1e-6 is 26x too loose).
+            # dst["scale"] is float32-exact (see quantize_weights), so this
+            # is the same bound a consumer decoding the file computes.
+            max_err = dst["scale"] * (0.5 + 1e-6)
+            if any(abs(w - b) > max_err for w, b in zip(src["weights"], back)):
                 return False
         return True
 

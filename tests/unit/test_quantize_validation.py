@@ -179,6 +179,126 @@ class TestMainValidation(unittest.TestCase):
             self.assertFalse(os.path.exists(out))
 
 
+    def test_output_validation_rejects_error_between_half_and_full_scale(self):
+        """Dequantized weights that drift more than half a scale step from
+        the originals indicate a corrupted quantization.  Before the fix the
+        tolerance was a full scale step, so errors between scale/2 and scale
+        slipped through."""
+        with tempfile.TemporaryDirectory() as d:
+            inp = os.path.join(d, "m.eni_model")
+            out = os.path.join(d, "o.q")
+            src_weights = [0.1, -0.5, 0.9, -0.05, 0.33, 1.5, -1.2, 0.01]
+            self._write_float_model(inp, src_weights)
+            # scale=0.1 -> max allowed error is 0.05+eps.  Return
+            # dequantized values that are 0.08 off: should fail.
+            drifted = [w + 0.08 for w in src_weights]
+            with patch(
+                "tools.quantize_model.quantize_weights",
+                return_value=([1] * 8, 0.1, 0),
+            ), patch(
+                "tools.quantize_model.dequantize_weights",
+                return_value=drifted,
+            ), self.assertRaises(SystemExit) as cm:
+                main(["-i", inp, "-o", out])
+            self.assertNotEqual(cm.exception.code, 0)
+            self.assertFalse(os.path.exists(out))
+
+    def test_small_scale_layer_rejects_error_above_half_scale(self):
+        """The tolerance is relative to the layer scale.
+
+        A fixed absolute epsilon swamps the half-scale bound on
+        small-magnitude layers: at abs_max=1e-5 the scale is 7.87e-8, so a
+        half-scale bound of 3.94e-8 sitting next to a fixed 1e-6 is 26x too
+        loose and a badly corrupted layer is written out as valid (eNI#119,
+        Sourcery review on #120).
+        """
+        with tempfile.TemporaryDirectory() as d:
+            inp = os.path.join(d, "m.eni_model")
+            out = os.path.join(d, "o.q")
+            src_weights = [1e-5, -5e-6, 2.5e-6, 0.0, 1e-6, -1e-6, 8e-6, -3e-6]
+            self._write_float_model(inp, src_weights)
+            scale = 1e-5 / 127
+            quantized = [int(round(w / scale)) for w in src_weights]
+            # Drift every value by 5e-7: ~13x the half-scale bound, but
+            # comfortably under a fixed 1e-6 epsilon.
+            drifted = [q * scale + 5e-7 for q in quantized]
+            with patch(
+                "tools.quantize_model.quantize_weights",
+                return_value=(quantized, scale, 0),
+            ), patch(
+                "tools.quantize_model.dequantize_weights",
+                return_value=drifted,
+            ), self.assertRaises(SystemExit) as cm:
+                main(["-i", inp, "-o", out])
+            self.assertNotEqual(cm.exception.code, 0)
+            self.assertFalse(os.path.exists(out))
+
+    def test_honest_quantization_accepted_across_magnitudes(self):
+        """Tightening the bound must not reject real quantization.
+
+        Guards the other direction: a genuine round-trip at magnitudes from
+        1e-6 to 1e3 stays within scale * (0.5 + 1e-6).
+        """
+        for mag in (1e-6, 1e-5, 1e-3, 0.1, 1.0, 1000.0):
+            with self.subTest(magnitude=mag):
+                with tempfile.TemporaryDirectory() as d:
+                    inp = os.path.join(d, "m.eni_model")
+                    out = os.path.join(d, "o.q")
+                    src_weights = [
+                        mag, -mag, mag / 3, -mag / 7, mag * 0.9, 0.0, mag / 2, -mag / 11,
+                    ]
+                    self._write_float_model(inp, src_weights)
+                    main(["-i", inp, "-o", out])
+                    self.assertTrue(os.path.exists(out))
+
+    def test_written_file_decodes_within_half_a_scale_step(self):
+        """The guarantee must hold for the file, not just for memory.
+
+        The model stores the scale as float32. Validating with a float64
+        scale certifies a bound the consumer never sees: for weights
+        [1.9999998807907104, 0.3543306887149811] the in-memory residual was
+        0.499999925 * scale while decoding the written file gave
+        0.500001183 * stored_scale (CodeRabbit on #120). quantize_weights
+        now rounds the scale to float32 before quantizing, so the two agree.
+        """
+        import struct as _struct
+        from tools.quantize_model import dequantize_weights, read_eni_model
+
+        # _write_float_model writes a 4x2 layer, so every case is 8 weights.
+        cases = [
+            # CodeRabbit's pair, padded with values that do not raise abs_max.
+            [1.9999998807907104, 0.3543306887149811, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+            [0.1, -0.5, 0.9, -0.05, 0.33, 1.5, -1.2, 0.01],
+            [1e-5, -5e-6, 2.5e-6, 0.0, 1e-6, -1e-6, 8e-6, -3e-6],
+            [1000.0, -999.5, 0.25, -0.125, 500.0, -250.0, 0.0, 1.0],
+        ]
+        for src_weights in cases:
+            with self.subTest(weights=src_weights[:2]):
+                with tempfile.TemporaryDirectory() as d:
+                    inp = os.path.join(d, "m.eni_model")
+                    out = os.path.join(d, "o.q")
+                    self._write_float_model(inp, src_weights)
+                    main(["-i", inp, "-o", out])
+
+                    layer = read_eni_model(out)["layers"][0]
+                    stored = layer["scale"]
+                    # What the file holds is exactly what was validated.
+                    self.assertEqual(
+                        stored,
+                        _struct.unpack("<f", _struct.pack("<f", stored))[0],
+                    )
+                    back = dequantize_weights(
+                        layer["weights"], stored, layer["zero_point"]
+                    )
+                    worst = max(
+                        abs(w - b) for w, b in zip(src_weights, back)
+                    )
+                    self.assertLessEqual(
+                        worst,
+                        stored * (0.5 + 1e-6),
+                        f"decoded residual {worst / stored:.9f} * stored_scale",
+                    )
+
     def test_zero_weight_layer_accepted_when_source_is_zero(self):
         """A layer whose source weights are all zero should not be rejected
         by _output_valid — the all-zero quantized output is correct."""
