@@ -75,8 +75,13 @@ class BufferedStream:
         self._buffer = []
 
     def collect(self, num_samples=None):
-        """Collect samples into a buffer."""
-        n = num_samples or self._buffer_size
+        """Collect samples into a buffer.
+
+        ``num_samples=None`` collects ``buffer_size`` samples. Any other
+        value is the count, so 0 collects nothing (``epoch()`` asks for 0
+        when the duration is shorter than one sample period).
+        """
+        n = self._buffer_size if num_samples is None else num_samples
         samples = []
         for _ in range(n):
             packet = self._provider.poll()
