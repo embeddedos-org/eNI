@@ -44,13 +44,17 @@ static void chan_push(eni_artifact_chan_state_t *s,
     float old = s->ring[s->head];
     s->ring[s->head] = sample;
     s->head = (s->head + 1) % window_size;
+
+    /* Incremental mean of the samples in the window. While the window
+     * fills, nothing leaves it: old is an empty slot, not a sample, so the
+     * mean moves by (sample - mean) / count. Once it is full, sample
+     * replaces old. */
     if (s->count < window_size) {
         s->count++;
+        s->running_mean += (sample - s->running_mean) / (float)s->count;
+    } else {
+        s->running_mean += (sample - old) / (float)window_size;
     }
-
-    /* Incremental mean update */
-    float n = (float)s->count;
-    s->running_mean += (sample - old) / n;
 
     /* Incremental variance (Welford-ish, simplified for ring) */
     float delta = sample - s->running_mean;
@@ -150,9 +154,12 @@ int eni_artifact_process(eni_artifact_engine_t *engine,
         float abs_val = fabsf(sample - st->running_mean);
         float std_dev = sqrtf(st->running_var + 1e-12f);
 
-        /* Adaptive threshold update */
+        /* Adaptive threshold update. It is compared with magnitudes below
+         * (|sample - mean| and |sample|), so it tracks the offset's size:
+         * with the signed mean, a negative offset drove it below zero and
+         * every sample was flagged. */
         st->adaptive_thresh = st->adaptive_thresh * (1.0f - engine->config.adaptive_rate)
-                            + (st->running_mean + 3.0f * std_dev) * engine->config.adaptive_rate;
+                            + (fabsf(st->running_mean) + 3.0f * std_dev) * engine->config.adaptive_rate;
 
         /* --- Blink detection --- */
         if (abs_val > cfg->blink_threshold && cfg->blink_threshold > 0.0f) {
