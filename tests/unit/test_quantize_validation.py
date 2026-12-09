@@ -203,6 +203,54 @@ class TestMainValidation(unittest.TestCase):
             self.assertNotEqual(cm.exception.code, 0)
             self.assertFalse(os.path.exists(out))
 
+    def test_small_scale_layer_rejects_error_above_half_scale(self):
+        """The tolerance is relative to the layer scale.
+
+        A fixed absolute epsilon swamps the half-scale bound on
+        small-magnitude layers: at abs_max=1e-5 the scale is 7.87e-8, so a
+        half-scale bound of 3.94e-8 sitting next to a fixed 1e-6 is 26x too
+        loose and a badly corrupted layer is written out as valid (eNI#119,
+        Sourcery review on #120).
+        """
+        with tempfile.TemporaryDirectory() as d:
+            inp = os.path.join(d, "m.eni_model")
+            out = os.path.join(d, "o.q")
+            src_weights = [1e-5, -5e-6, 2.5e-6, 0.0, 1e-6, -1e-6, 8e-6, -3e-6]
+            self._write_float_model(inp, src_weights)
+            scale = 1e-5 / 127
+            quantized = [int(round(w / scale)) for w in src_weights]
+            # Drift every value by 5e-7: ~13x the half-scale bound, but
+            # comfortably under a fixed 1e-6 epsilon.
+            drifted = [q * scale + 5e-7 for q in quantized]
+            with patch(
+                "tools.quantize_model.quantize_weights",
+                return_value=(quantized, scale, 0),
+            ), patch(
+                "tools.quantize_model.dequantize_weights",
+                return_value=drifted,
+            ), self.assertRaises(SystemExit) as cm:
+                main(["-i", inp, "-o", out])
+            self.assertNotEqual(cm.exception.code, 0)
+            self.assertFalse(os.path.exists(out))
+
+    def test_honest_quantization_accepted_across_magnitudes(self):
+        """Tightening the bound must not reject real quantization.
+
+        Guards the other direction: a genuine round-trip at magnitudes from
+        1e-6 to 1e3 stays within scale * (0.5 + 1e-6).
+        """
+        for mag in (1e-6, 1e-5, 1e-3, 0.1, 1.0, 1000.0):
+            with self.subTest(magnitude=mag):
+                with tempfile.TemporaryDirectory() as d:
+                    inp = os.path.join(d, "m.eni_model")
+                    out = os.path.join(d, "o.q")
+                    src_weights = [
+                        mag, -mag, mag / 3, -mag / 7, mag * 0.9, 0.0, mag / 2, -mag / 11,
+                    ]
+                    self._write_float_model(inp, src_weights)
+                    main(["-i", inp, "-o", out])
+                    self.assertTrue(os.path.exists(out))
+
     def test_zero_weight_layer_accepted_when_source_is_zero(self):
         """A layer whose source weights are all zero should not be rejected
         by _output_valid — the all-zero quantized output is correct."""

@@ -4,6 +4,17 @@
 Fail-closed by design (eNI#40): the tool either quantizes the model it was
 given or refuses with a non-zero exit. It never writes a placeholder model
 while reporting success.
+
+Output validation
+-----------------
+Before anything is written, every layer is dequantized and compared with the
+weights it came from. Symmetric round-to-nearest INT8 cannot move a weight by
+more than half a scale step, so a residual above ``scale * (0.5 + 1e-6)``
+means the quantized layer does not encode its input and the tool exits
+non-zero without writing the output. The tolerance is relative to the layer
+scale so that it stays meaningful for small-magnitude layers. Models whose
+residuals sit between half a scale step and a full scale step were accepted
+before eNI#119 and are now refused.
 """
 
 import argparse
@@ -208,7 +219,13 @@ def main(argv=None):
             if all(w == 0 for w in dst["weights"]) and not all(w == 0 for w in src["weights"]):
                 return False
             back = dequantize_weights(dst["weights"], dst["scale"], dst["zero_point"])
-            max_err = dst["scale"] * 0.5 + 1e-6
+            # Round-to-nearest symmetric quantization cannot move a weight
+            # by more than half a scale step; the 1e-6 is a *relative*
+            # slack for float rounding in the comparison.  Keeping it
+            # proportional to the scale matters: a fixed absolute epsilon
+            # swamps the bound on small-magnitude layers (at abs_max=1e-5
+            # the scale is 7.9e-8, so a fixed 1e-6 is 26x too loose).
+            max_err = dst["scale"] * (0.5 + 1e-6)
             if any(abs(w - b) > max_err for w, b in zip(src["weights"], back)):
                 return False
         return True
