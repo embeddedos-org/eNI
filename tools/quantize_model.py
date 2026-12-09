@@ -21,6 +21,7 @@ here is the value the model file stores and a consumer decodes with.
 """
 
 import argparse
+import math
 import os
 import struct
 import sys
@@ -51,7 +52,7 @@ def quantize_weights(weights, bits=8):
     # 0.500001183 * stored_scale, which is outside the bound validation
     # just certified (CodeRabbit on #120).
     scale = struct.unpack("<f", struct.pack("<f", abs_max / qmax))[0]
-    if scale == 0.0 or scale != scale or scale in (float("inf"), float("-inf")):
+    if scale == 0.0 or not math.isfinite(scale):
         # Denormal-tiny or non-finite input: no usable scale exists. Return
         # the all-zero shape, which _output_valid() rejects against non-zero
         # source weights, so the tool fails closed instead of writing it.
