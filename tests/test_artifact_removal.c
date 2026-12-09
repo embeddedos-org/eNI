@@ -80,7 +80,7 @@ static void test_constant_input_mean(void)
             float x = 10.0f;
             CHECK(eni_artifact_process(&eng, &x, 1, NULL) == 0);
             float mean = eng.state[0].running_mean;
-            if (fabsf(mean - 10.0f) > 1e-4f) {
+            if (!(fabsf(mean - 10.0f) <= 1e-4f)) {  /* NaN-safe: NaN fails */
                 printf("window %u, sample %u: running mean %f, want 10\n",
                        windows[w], i + 1, (double)mean);
                 CHECK(0);
@@ -118,7 +118,7 @@ static void test_random_input_mean_many_seeds(void)
                 for (uint32_t k = i + 1 - len; k <= i; k++) sum += (double)hist[k];
                 double want = sum / (double)len;
                 double got = (double)eng.state[0].running_mean;
-                if (fabs(got - want) > 1e-2 + 1e-4 * fabs(want)) {
+                if (!(fabs(got - want) <= 1e-2 + 1e-4 * fabs(want))) {  /* NaN-safe */
                     printf("seed %u, window %u, sample %u: running mean %f, want %f\n",
                            seed, ws, i + 1, got, want);
                     CHECK(0);
@@ -177,7 +177,7 @@ static void test_blink_still_flagged(void)
      * 300 + 0.8 * (100 - 300) = 140. "x < 300" also accepted 0, or a large
      * negative value, which is not a correction toward the neighbours. */
     const float want_corrected = 140.0f;
-    if (fabsf(x - want_corrected) > 0.01f) {
+    if (!(fabsf(x - want_corrected) <= 0.01f)) {  /* NaN-safe: NaN fails */
         printf("corrected sample %f, want %f (neighbours 100, input 300)\n",
                (double)x, (double)want_corrected);
         CHECK(0);
