@@ -251,6 +251,54 @@ class TestMainValidation(unittest.TestCase):
                     main(["-i", inp, "-o", out])
                     self.assertTrue(os.path.exists(out))
 
+    def test_written_file_decodes_within_half_a_scale_step(self):
+        """The guarantee must hold for the file, not just for memory.
+
+        The model stores the scale as float32. Validating with a float64
+        scale certifies a bound the consumer never sees: for weights
+        [1.9999998807907104, 0.3543306887149811] the in-memory residual was
+        0.499999925 * scale while decoding the written file gave
+        0.500001183 * stored_scale (CodeRabbit on #120). quantize_weights
+        now rounds the scale to float32 before quantizing, so the two agree.
+        """
+        import struct as _struct
+        from tools.quantize_model import dequantize_weights, read_eni_model
+
+        # _write_float_model writes a 4x2 layer, so every case is 8 weights.
+        cases = [
+            # CodeRabbit's pair, padded with values that do not raise abs_max.
+            [1.9999998807907104, 0.3543306887149811, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+            [0.1, -0.5, 0.9, -0.05, 0.33, 1.5, -1.2, 0.01],
+            [1e-5, -5e-6, 2.5e-6, 0.0, 1e-6, -1e-6, 8e-6, -3e-6],
+            [1000.0, -999.5, 0.25, -0.125, 500.0, -250.0, 0.0, 1.0],
+        ]
+        for src_weights in cases:
+            with self.subTest(weights=src_weights[:2]):
+                with tempfile.TemporaryDirectory() as d:
+                    inp = os.path.join(d, "m.eni_model")
+                    out = os.path.join(d, "o.q")
+                    self._write_float_model(inp, src_weights)
+                    main(["-i", inp, "-o", out])
+
+                    layer = read_eni_model(out)["layers"][0]
+                    stored = layer["scale"]
+                    # What the file holds is exactly what was validated.
+                    self.assertEqual(
+                        stored,
+                        _struct.unpack("<f", _struct.pack("<f", stored))[0],
+                    )
+                    back = dequantize_weights(
+                        layer["weights"], stored, layer["zero_point"]
+                    )
+                    worst = max(
+                        abs(w - b) for w, b in zip(src_weights, back)
+                    )
+                    self.assertLessEqual(
+                        worst,
+                        stored * (0.5 + 1e-6),
+                        f"decoded residual {worst / stored:.9f} * stored_scale",
+                    )
+
     def test_zero_weight_layer_accepted_when_source_is_zero(self):
         """A layer whose source weights are all zero should not be rejected
         by _output_valid — the all-zero quantized output is correct."""
