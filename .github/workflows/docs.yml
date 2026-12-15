@@ -1,34 +1,123 @@
-name: Build & Release Book PDF
+name: Docs
 
+# Documentation and media: the book PDF, the promo video, and the GitHub Pages
+# deploy of the product page.
+#
+# governance/workflows.json in embeddedos-org/.github limits this repository to
+# a fixed set of workflow files; add a job to an existing file instead of
+# adding a file.
+#
+# Pull requests get CI/CD only after review: on a pull request the book build
+# waits for an approving review (see reusable-approval-gate.yml in
+# embeddedos-org/.github); the approval itself (pull_request_review) then
+# starts it. Push, tag, release and manual runs are not gated.
+#
+# The workflow-level path filters are the union of the jobs' filters; each job
+# is still gated on its own paths by the `changes` job. Path filters are not
+# evaluated for tag pushes, so the book build still runs on every v* tag.
 on:
   push:
     branches: [master, main]
-    paths:
-      - 'docs/book/**'
     tags:
       - 'v*'
-  pull_request:
     paths:
       - 'docs/book/**'
+      - 'promo/**'
+      - 'docs/site/**'
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - 'docs/book/**'
+  pull_request_review:
+    types: [submitted]
   release:
     types: [published, created]
   workflow_dispatch:
-
-concurrency:
-  group: book-${{ github.ref }}
-  cancel-in-progress: true
-
-permissions:
-  contents: write
-
-env:
-  PANDOC_VERSION: "3.6.1"
+    inputs:
+      only:
+        description: 'Run only this group of jobs'
+        required: false
+        default: all
+        type: choice
+        options: [all, book, video, pages]
 
 jobs:
+  # CI/CD gate: 'true' for every non-pull-request event, and for a pull
+  # request with an approving review.
+  approval:
+    if: github.event_name != 'pull_request_review' || github.event.review.state == 'approved'
+    # The gate reads the pull request's reviews; a called workflow cannot
+    # have more permissions than its caller grants.
+    permissions:
+      contents: read
+      pull-requests: read
+    uses: embeddedos-org/.github/.github/workflows/reusable-approval-gate.yml@master
+
+  # Path filters for the jobs below. A workflow has one `paths:` list, so
+  # per-job filters are computed here from the commit range instead.
+  # Pushes with no usable `before` commit, releases and manual runs select
+  # every path.
+  changes:
+    name: Detect changed paths
+    needs: approval
+    if: needs.approval.outputs.approved == 'true'
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      book: ${{ steps.diff.outputs.book }}
+      video: ${{ steps.diff.outputs.video }}
+      pages: ${{ steps.diff.outputs.pages }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: diff
+        env:
+          EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          all=false
+          case "$EVENT" in
+            pull_request|pull_request_review) range="HEAD^1..HEAD" ;;
+            push)
+              if [[ "$BEFORE" =~ ^0+$ ]] || ! git cat-file -e "${BEFORE}^{commit}" 2>/dev/null; then
+                all=true
+              else
+                range="$BEFORE..$GITHUB_SHA"
+              fi ;;
+            *) all=true ;;
+          esac
+          changed() {
+            if $all; then echo true; return; fi
+            if [ -n "$(git diff --name-only "$range" -- "$@")" ]; then echo true; else echo false; fi
+          }
+          {
+            echo "book=$(changed ':(glob)docs/book/**')"
+            echo "video=$(changed ':(glob)promo/**')"
+            echo "pages=$(changed ':(glob)docs/site/**')"
+          } | tee -a "$GITHUB_OUTPUT"
+
   # ═══════════════════════════════════════════════════
   # 1. VALIDATE BOOK SOURCE
   # ═══════════════════════════════════════════════════
+  # Was book-build.yml.
   validate:
+    permissions:
+      contents: write
+    concurrency:
+      group: book-validate-${{ github.ref }}${{ github.event_name == 'pull_request_review' && github.event.review.state != 'approved' && format('-review-{0}', github.run_id) || '' }}
+      cancel-in-progress: true
+    needs: [approval, changes]
+    if: >-
+      needs.approval.outputs.approved == 'true'
+      && ((github.event_name == 'push' && (github.ref_type == 'tag' || needs.changes.outputs.book == 'true'))
+        || ((github.event_name == 'pull_request' || github.event_name == 'pull_request_review') && needs.changes.outputs.book == 'true')
+        || github.event_name == 'release'
+        || (github.event_name == 'workflow_dispatch' && (inputs.only == 'all' || inputs.only == 'book')))
     name: Validate Book Source
     runs-on: ubuntu-latest
     outputs:
@@ -68,7 +157,16 @@ jobs:
   # ═══════════════════════════════════════════════════
   # 2. BUILD PDF WITH FULL FIGURE/TABLE/IMAGE SUPPORT
   # ═══════════════════════════════════════════════════
+  # Was book-build.yml.
   build-pdf:
+    permissions:
+      contents: write
+    concurrency:
+      group: book-build-pdf-${{ github.ref }}${{ github.event_name == 'pull_request_review' && github.event.review.state != 'approved' && format('-review-{0}', github.run_id) || '' }}
+      cancel-in-progress: true
+    # Was the workflow-level env of book-build.yml; only this job reads it.
+    env:
+      PANDOC_VERSION: "3.6.1"
     name: Build PDF
     runs-on: ubuntu-latest
     needs: validate
@@ -243,7 +341,13 @@ jobs:
   # ═══════════════════════════════════════════════════
   # 3. ATTACH TO RELEASE
   # ═══════════════════════════════════════════════════
+  # Was book-build.yml.
   attach-to-release:
+    permissions:
+      contents: write
+    concurrency:
+      group: book-attach-to-release-${{ github.ref }}${{ github.event_name == 'pull_request_review' && github.event.review.state != 'approved' && format('-review-{0}', github.run_id) || '' }}
+      cancel-in-progress: true
     name: Attach PDF to Release
     runs-on: ubuntu-latest
     needs: build-pdf
@@ -287,7 +391,13 @@ jobs:
   # ═══════════════════════════════════════════════════
   # 4. DEV BUILD (latest from master)
   # ═══════════════════════════════════════════════════
+  # Was book-build.yml.
   dev-release:
+    permissions:
+      contents: write
+    concurrency:
+      group: book-dev-release-${{ github.ref }}${{ github.event_name == 'pull_request_review' && github.event.review.state != 'approved' && format('-review-{0}', github.run_id) || '' }}
+      cancel-in-progress: true
     name: Update Dev PDF
     runs-on: ubuntu-latest
     needs: build-pdf
@@ -335,11 +445,23 @@ jobs:
   # ═══════════════════════════════════════════════════
   # SUMMARY
   # ═══════════════════════════════════════════════════
+  # Was book-build.yml.
   summary:
+    permissions:
+      contents: write
+    concurrency:
+      group: book-summary-${{ github.ref }}${{ github.event_name == 'pull_request_review' && github.event.review.state != 'approved' && format('-review-{0}', github.run_id) || '' }}
+      cancel-in-progress: true
     name: Build Summary
     runs-on: ubuntu-latest
-    needs: [validate, build-pdf]
-    if: always()
+    needs: [approval, changes, validate, build-pdf]
+    # always() as before, but only when the book jobs applied to this run.
+    if: >-
+      always() && needs.approval.outputs.approved == 'true'
+      && ((github.event_name == 'push' && (github.ref_type == 'tag' || needs.changes.outputs.book == 'true'))
+        || ((github.event_name == 'pull_request' || github.event_name == 'pull_request_review') && needs.changes.outputs.book == 'true')
+        || github.event_name == 'release'
+        || (github.event_name == 'workflow_dispatch' && (inputs.only == 'all' || inputs.only == 'book')))
     steps:
       - name: Report
         run: |
@@ -355,3 +477,119 @@ jobs:
           echo "- **Tables:** ${{ needs.validate.outputs.tables }}" >> $GITHUB_STEP_SUMMARY
           echo "- **Trigger:** ${{ github.event_name }}" >> $GITHUB_STEP_SUMMARY
 
+  # Was video-build.yml.
+  render-video:
+    needs: [approval, changes]
+    # Ran on pushes to master/main that touch promo/**, on published
+    # releases, and by hand.
+    if: >-
+      needs.approval.outputs.approved == 'true'
+      && ((github.event_name == 'push' && github.ref_type == 'branch' && needs.changes.outputs.video == 'true')
+      || (github.event_name == 'release' && github.event.action == 'published')
+      || (github.event_name == 'workflow_dispatch' && (inputs.only == 'all' || inputs.only == 'video')))
+    permissions:
+      contents: write
+    concurrency:
+      group: video-${{ github.ref }}
+      cancel-in-progress: true
+    name: Render Promo Video
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg libcairo2-dev libpango1.0-dev
+          pip install manim==0.18.1 edge-tts mutagen
+
+      - name: Generate narration audio (per-segment)
+        run: |
+          cd promo
+          python generate_audio.py
+          cat durations.json
+          ls -lh *.mp3
+
+      - name: Render synced promo video
+        run: |
+          cd promo
+          manim render -qh --format mp4 promo_scene.py ProductPromo
+
+      - name: Compute version-derived filename
+        id: vid
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/* ]]; then
+            VERSION="${GITHUB_REF#refs/tags/}"
+          else
+            VERSION="dev-latest"
+          fi
+          echo "version=$VERSION" >> $GITHUB_OUTPUT
+          echo "filename=eNI_${VERSION}_promo.mp4" >> $GITHUB_OUTPUT
+
+      - name: Merge video + audio
+        run: |
+          cd promo
+          VIDEO=$(find media/videos -name "ProductPromo.mp4" | head -1)
+          if [ -z "$VIDEO" ]; then
+            echo "::error::Manim render produced no MP4"
+            exit 1
+          fi
+          if [ ! -f narration.mp3 ]; then
+            echo "::error::narration.mp3 missing"
+            exit 1
+          fi
+          ffmpeg -y -i "$VIDEO" -i narration.mp3 \
+            -c:v copy -c:a aac -b:a 192k \
+            -map 0:v:0 -map 1:a:0 \
+            -shortest \
+            ${{ steps.vid.outputs.filename }}
+          ls -lh ${{ steps.vid.outputs.filename }}
+
+      - name: Upload final video
+        uses: actions/upload-artifact@v4
+        with:
+          name: eNI-promo-video
+          path: promo/${{ steps.vid.outputs.filename }}
+          retention-days: 90
+
+      - name: Attach to release
+        if: github.event_name == 'release'
+        uses: softprops/action-gh-release@v2
+        with:
+          files: promo/${{ steps.vid.outputs.filename }}
+          tag_name: ${{ github.event.release.tag_name }}
+          fail_on_unmatched_files: false
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  # Was deploy-pages.yml.
+  deploy:
+    needs: [approval, changes]
+    # Ran on pushes to master that touch docs/site/**, and by hand.
+    if: >-
+      needs.approval.outputs.approved == 'true'
+      && ((github.event_name == 'push' && github.ref == 'refs/heads/master' && needs.changes.outputs.pages == 'true')
+      || (github.event_name == 'workflow_dispatch' && (inputs.only == 'all' || inputs.only == 'pages')))
+    permissions:
+      pages: write
+      id-token: write
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/configure-pages@v4
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: docs/site
+      - id: deployment
+        uses: actions/deploy-pages@v4
