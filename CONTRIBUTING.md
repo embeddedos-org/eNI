@@ -85,7 +85,7 @@ Follow [Conventional Commits](https://www.conventionalcommits.org/):
 feat: add EEG simulator provider
 fix: trim_whitespace off-by-one in config parser
 docs: add provider integration guide
-ci: add assistive-device profile to CI matrix
+ci: add an ENI-Min-only build to the CI matrix
 chore: bump version to 0.2.0
 ```
 
