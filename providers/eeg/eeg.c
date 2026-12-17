@@ -239,7 +239,7 @@ int eni_eeg_read_packet(eni_eeg_packet_t *pkt) {
     memset(pkt, 0, sizeof(*pkt));
     pkt->channel_count = g_eeg.cfg.channels;
     pkt->sample_index = (uint32_t)(g_eeg.packet_idx & 0xFFFFFFFF);
-    pkt->timestamp_us = g_eeg.packet_idx * (1000000ULL / g_eeg.cfg.sample_rate);
+    pkt->timestamp_us = g_eeg.packet_idx * 1000000ULL / g_eeg.cfg.sample_rate;
 
     float fs = (float)g_eeg.cfg.sample_rate;
     float t = (float)g_eeg.packet_idx / fs;
@@ -298,6 +298,9 @@ int eni_eeg_calibrate(uint32_t duration_ms) {
     uint32_t samples = (g_eeg.cfg.sample_rate * duration_ms) / 1000;
     if (samples == 0) samples = 64;
 
+    /* Collect the raw signal: read_packet() subtracts the baseline while
+     * calibrated is set, which here is the partial sum being built. */
+    g_eeg.calibrated = 0;
     memset(g_eeg.calibration_baseline, 0, sizeof(g_eeg.calibration_baseline));
     for (uint32_t s = 0; s < samples; s++) {
         eni_eeg_packet_t pkt;
