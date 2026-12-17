@@ -141,7 +141,10 @@ static void test_close_while_paused_ends_thread(void)
 }
 
 /* stop() and close() on a player that never played must not join a thread
- * that was never created (undefined behaviour; segfaults on glibc). */
+ * that was never created. That is undefined behaviour, but it is only
+ * expected to crash on glibc: on macOS pthread_join() of a zeroed handle
+ * returns an error and on Windows the wrapper rejects a NULL handle, so this
+ * test catches the bug only on Linux. */
 static void test_stop_and_close_without_play(void)
 {
     TEST(player_stop_and_close_without_play);
@@ -157,7 +160,8 @@ static void test_stop_and_close_without_play(void)
 }
 
 /* Playing again after playback reached the end must deliver every record
- * again (the finished thread is joined first, not leaked). */
+ * again. This guards the new join-before-restart path in play(); it cannot
+ * observe whether the finished thread was joined or leaked. */
 static void test_play_again_after_end(void)
 {
     TEST(player_play_again_after_end);
