@@ -123,11 +123,23 @@ eni_status_t eni_player_play(eni_player_t *player)
         return ENI_OK;
     }
 
+    /* A thread that ran to the end has exited but was never joined. */
+    if (player->thread_started) {
+        eni_thread_join(&player->playback_thread, NULL);
+        player->thread_started = false;
+    }
+
     /* Fresh start — create playback thread */
     player->state = ENI_PLAYER_PLAYING;
     player->stop_requested = false;
 
-    return eni_thread_create(&player->playback_thread, playback_thread_func, player);
+    eni_status_t rc = eni_thread_create(&player->playback_thread, playback_thread_func, player);
+    if (rc != ENI_OK) {
+        player->state = ENI_PLAYER_IDLE;
+        return rc;
+    }
+    player->thread_started = true;
+    return ENI_OK;
 }
 
 eni_status_t eni_player_pause(eni_player_t *player)
@@ -149,7 +161,12 @@ eni_status_t eni_player_stop(eni_player_t *player)
     eni_mutex_lock(&player->lock);
     player->stop_requested = true;
     eni_mutex_unlock(&player->lock);
-    eni_thread_join(&player->playback_thread, NULL);
+    /* Join only a thread play() created: joining one that never existed is
+     * undefined behaviour. */
+    if (player->thread_started) {
+        eni_thread_join(&player->playback_thread, NULL);
+        player->thread_started = false;
+    }
     player->state = ENI_PLAYER_STOPPED;
     return ENI_OK;
 }
@@ -177,10 +194,13 @@ void eni_player_set_loop(eni_player_t *player, bool loop)
 void eni_player_close(eni_player_t *player)
 {
     if (!player) return;
-    if (player->state == ENI_PLAYER_PLAYING) eni_player_stop(player);
+    /* Any live thread, paused or playing, must end before the file handle
+     * and mutex it uses are released. */
+    if (player->thread_started) eni_player_stop(player);
     if (player->format == ENI_FORMAT_EDF && player->file_handle) {
         eni_edf_close((eni_edf_file_t *)player->file_handle);
         free(player->file_handle);
+        player->file_handle = NULL;
     }
     eni_mutex_destroy(&player->lock);
 }
