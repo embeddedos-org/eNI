@@ -142,6 +142,75 @@ static void test_eeg_calibrate(void) {
     PASS("eeg_calibrate");
 }
 
+/* Calibrating while already calibrated must average the raw signal. It used
+ * to subtract the partially summed baseline from every sample it collected,
+ * so a second calibration over identical data produced a different baseline
+ * (9.37 then -0.12 on channel 0). */
+#define CAL_CH   2u
+#define CAL_PKTS 256u /* calibrate(1000) at 256 Hz */
+static float  g_cal_seen[CAL_PKTS][CAL_CH];
+static size_t g_cal_seen_n;
+
+static void record_cal_packet(const eni_eeg_packet_t *pkt, void *ctx) {
+    (void)ctx;
+    if (g_cal_seen_n >= CAL_PKTS) return;
+    for (uint32_t ch = 0; ch < CAL_CH; ch++)
+        g_cal_seen[g_cal_seen_n][ch] = pkt->channel_data[ch];
+    g_cal_seen_n++;
+}
+
+static void test_eeg_recalibrate_uses_raw_samples(void) {
+    eni_eeg_config_t cfg = {0};
+    cfg.channels = CAL_CH;
+    cfg.sample_rate = 256;
+    cfg.on_packet = record_cal_packet;
+    assert(eni_eeg_init(&cfg) == 0);
+
+    /* First calibration starts uncalibrated, so it sees the raw signal. */
+    assert(eni_eeg_connect("sim:EEG-CAL") == 0);
+    g_cal_seen_n = 0;
+    assert(eni_eeg_calibrate(1000) == 0);
+    assert(g_cal_seen_n == CAL_PKTS);
+    static float raw[CAL_PKTS][CAL_CH];
+    memcpy(raw, g_cal_seen, sizeof(raw));
+    eni_eeg_packet_t first;
+    assert(eni_eeg_read_packet(&first) == 0);
+
+    /* Reconnecting restarts the stream at packet 0, so the second
+     * calibration covers exactly the same samples. */
+    assert(eni_eeg_disconnect() == 0);
+    assert(eni_eeg_connect("sim:EEG-CAL") == 0);
+    g_cal_seen_n = 0;
+    assert(eni_eeg_calibrate(1000) == 0);
+    assert(g_cal_seen_n == CAL_PKTS);
+    for (uint32_t i = 0; i < CAL_PKTS; i++)
+        for (uint32_t ch = 0; ch < CAL_CH; ch++)
+            assert(fabsf(g_cal_seen[i][ch] - raw[i][ch]) < 1e-4f);
+    eni_eeg_packet_t second;
+    assert(eni_eeg_read_packet(&second) == 0);
+    for (uint32_t ch = 0; ch < CAL_CH; ch++)
+        assert(fabsf(second.channel_data[ch] - first.channel_data[ch]) < 1e-4f);
+
+    eni_eeg_deinit();
+    PASS("eeg_recalibrate_uses_raw_samples");
+}
+
+/* 300 Hz has a non-integer period (3333.33 us). Truncating it to 3333 us
+ * made packet 300 claim 999900 us instead of exactly one second. */
+static void test_eeg_timestamp_no_period_truncation(void) {
+    eni_eeg_config_t cfg = {0};
+    cfg.channels = 1;
+    cfg.sample_rate = 300;
+    assert(eni_eeg_init(&cfg) == 0);
+    assert(eni_eeg_connect("sim:EEG-TS") == 0);
+    eni_eeg_packet_t pkt;
+    for (int i = 0; i <= 300; i++) assert(eni_eeg_read_packet(&pkt) == 0);
+    assert(pkt.sample_index == 300);
+    assert(pkt.timestamp_us == 1000000ULL);
+    eni_eeg_deinit();
+    PASS("eeg_timestamp_no_period_truncation");
+}
+
 static void test_eeg_montage(void) {
     eni_eeg_montage_t montage;
     eni_eeg_montage_standard_10_20(&montage);
@@ -286,6 +355,8 @@ int main(void) {
     test_eeg_read_packet();
     test_eeg_impedance();
     test_eeg_calibrate();
+    test_eeg_recalibrate_uses_raw_samples();
+    test_eeg_timestamp_no_period_truncation();
     test_eeg_montage();
     test_eeg_provider_vtable();
     test_eeg_filter_disabled_passthrough();
