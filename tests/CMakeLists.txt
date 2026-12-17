@@ -95,8 +95,9 @@ if(ENI_PROVIDER_EEG)
     set_tests_properties(eni_provider_eeg_tests PROPERTIES LABELS "unit")
 endif()
 
-# test_provider_neuralink: the real Neuralink provider (test_neuralink.c
-# defines its own copy of the API and does not link it)
+# test_provider_neuralink: the real Neuralink provider. test_neuralink.c
+# defines its own copy of the API, which takes precedence at link time, so
+# it never exercises providers/neuralink/neuralink.c.
 if(ENI_PROVIDER_NEURALINK)
     add_executable(eni_test_provider_neuralink test_provider_neuralink.c)
     target_link_libraries(eni_test_provider_neuralink PRIVATE eni_common eni_providers)

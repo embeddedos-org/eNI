@@ -2,8 +2,9 @@
 // Copyright (c) 2026 EoS Project
 //
 // Tests against the real providers/neuralink/neuralink.c. test_neuralink.c
-// defines its own copy of the whole eni_neuralink_* API inline, so it never
-// links this provider; these tests do.
+// defines its own copy of the whole eni_neuralink_* API inline; those
+// definitions take precedence at link time, so it never exercises this
+// provider. These tests do.
 #include <stdio.h>
 #include <string.h>
 #include <assert.h>
