@@ -10,6 +10,7 @@
 #include "eni/profile.h"
 #include "eni/calibration.h"
 #include "eni/transfer.h"
+#include "support/tmp_path.h"
 
 static int tests_run = 0, tests_passed = 0, tests_failed = 0;
 #define TEST(name) do { tests_run++; printf("  TEST %-40s ", #name); } while(0)
@@ -62,7 +63,8 @@ static void test_session_lifecycle(void)
 static void test_profile_save_load(void)
 {
     TEST(profile_save_load);
-    const char *path = "/tmp/eni_test_profile.json";
+    char path[ENI_TEST_PATH_MAX];
+    eni_test_tmp_path(path, sizeof path, "eni_test_profile.json");
 
     eni_profile_t profile;
     assert(eni_profile_init(&profile, "user-42") == ENI_OK);
@@ -82,6 +84,7 @@ static void test_profile_save_load(void)
     assert(loaded.num_classes == 4);
     assert(loaded.total_sessions == 1);
     assert(loaded.valid);
+    remove(path);
     PASS();
 }
 
@@ -91,7 +94,8 @@ static void test_profile_save_load(void)
 static void test_profile_load_keeps_channel_calibration(void)
 {
     TEST(profile_load_keeps_channel_calibration);
-    const char *path = "/tmp/eni_test_profile_cal.json";
+    char path[ENI_TEST_PATH_MAX];
+    eni_test_tmp_path(path, sizeof path, "eni_test_profile_cal.json");
 
     eni_profile_t profile;
     assert(eni_profile_init(&profile, "user-43") == ENI_OK);

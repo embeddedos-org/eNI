@@ -7,6 +7,7 @@
 #include <stdlib.h>
 #include "eni/common.h"
 #include "eni/config.h"
+#include "support/tmp_path.h"
 
 static int tests_run = 0, tests_passed = 0, tests_failed = 0;
 #define TEST(name) do { tests_run++; printf("  TEST %-40s ", #name); } while(0)
@@ -47,7 +48,8 @@ static void test_config_init_null(void)
 static void test_config_load_kv(void)
 {
     TEST(config_load_kv);
-    const char *path = "/tmp/eni_test_config.cfg";
+    char path[ENI_TEST_PATH_MAX];
+    eni_test_tmp_path(path, sizeof path, "eni_test_config.cfg");
     const char *content =
         "# Test config\n"
         "variant = framework\n"
@@ -84,7 +86,8 @@ static void test_config_load_kv(void)
 static void test_config_kv_modes(void)
 {
     TEST(config_kv_modes);
-    const char *path = "/tmp/eni_test_modes.cfg";
+    char path[ENI_TEST_PATH_MAX];
+    eni_test_tmp_path(path, sizeof path, "eni_test_modes.cfg");
 
     /* Test mode=features */
     write_temp_file(path, "mode = features\n");
@@ -115,7 +118,8 @@ static void test_config_kv_modes(void)
 static void test_config_kv_whitespace(void)
 {
     TEST(config_kv_whitespace);
-    const char *path = "/tmp/eni_test_ws.cfg";
+    char path[ENI_TEST_PATH_MAX];
+    eni_test_tmp_path(path, sizeof path, "eni_test_ws.cfg");
     const char *content =
         "# comment line\n"
         "; another comment\n"
@@ -137,7 +141,9 @@ static void test_config_load_nonexistent(void)
 {
     TEST(config_load_nonexistent);
     eni_config_t cfg;
-    eni_status_t rc = eni_config_load_file(&cfg, "/tmp/eni_does_not_exist_12345.cfg");
+    char path[ENI_TEST_PATH_MAX];
+    eni_test_tmp_path(path, sizeof path, "eni_does_not_exist_12345.cfg");
+    eni_status_t rc = eni_config_load_file(&cfg, path);
     if (rc != ENI_ERR_IO) { FAIL("should return IO error"); return; }
     PASS();
 }
@@ -147,7 +153,7 @@ static void test_config_load_null_args(void)
 {
     TEST(config_load_null_args);
     eni_config_t cfg;
-    if (eni_config_load_file(NULL, "/tmp/test.cfg") != ENI_ERR_INVALID) { FAIL("null cfg"); return; }
+    if (eni_config_load_file(NULL, "eni_test_unused.cfg") != ENI_ERR_INVALID) { FAIL("null cfg"); return; }
     if (eni_config_load_file(&cfg, NULL) != ENI_ERR_INVALID) { FAIL("null path"); return; }
     PASS();
 }
