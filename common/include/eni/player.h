@@ -36,6 +36,7 @@ typedef struct {
     eni_thread_t        playback_thread;
     eni_mutex_t         lock;
     bool                stop_requested;
+    bool                thread_started; /* playback_thread exists and is not yet joined */
 } eni_player_t;
 
 eni_status_t eni_player_open(eni_player_t *player, const char *path);
