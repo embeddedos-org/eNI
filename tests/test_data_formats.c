@@ -803,7 +803,6 @@ static void test_edf_bdf_write_short_record_refused(void)
     char msg[320] = "";
 
     char edf_path[ENI_TEST_PATH_MAX];
-
     eni_test_tmp_path(edf_path, sizeof edf_path, "eni_test_short_record.edf");
     eni_data_header_t hdr;
     short_record_header(&hdr);
@@ -827,7 +826,6 @@ static void test_edf_bdf_write_short_record_refused(void)
                  (int)edf_short, (long long)edf_records, eback[0], eback[3], (int)ENI_ERR_INVALID);
 
     char bdf_path[ENI_TEST_PATH_MAX];
-
     eni_test_tmp_path(bdf_path, sizeof bdf_path, "eni_test_short_record.bdf");
     short_record_header(&hdr);
     for (int i = 0; i < 2; i++) { hdr.channels[i].digital_min = -8388608; hdr.channels[i].digital_max = 8388607; }
@@ -868,7 +866,6 @@ static void test_edf_bdf_write_long_record_refused(void)
     char msg[320] = "";
 
     char edf_path[ENI_TEST_PATH_MAX];
-
     eni_test_tmp_path(edf_path, sizeof edf_path, "eni_test_long_record.edf");
     eni_data_header_t hdr;
     short_record_header(&hdr);
@@ -898,7 +895,6 @@ static void test_edf_bdf_write_long_record_refused(void)
                  eback[0], eback[3], (int)ENI_ERR_INVALID);
 
     char bdf_path[ENI_TEST_PATH_MAX];
-
     eni_test_tmp_path(bdf_path, sizeof bdf_path, "eni_test_long_record.bdf");
     short_record_header(&hdr);
     for (int i = 0; i < 2; i++) { hdr.channels[i].digital_min = -8388608; hdr.channels[i].digital_max = 8388607; }
@@ -956,7 +952,6 @@ static void test_edf_bdf_record_samples_stored(void)
     const int want = 28;
 
     char edf_path[ENI_TEST_PATH_MAX];
-
     eni_test_tmp_path(edf_path, sizeof edf_path, "eni_test_record_samples.edf");
     eni_edf_file_t edf;
     assert(eni_edf_create(&edf, edf_path, &hdr) == ENI_OK);
@@ -976,7 +971,6 @@ static void test_edf_bdf_record_samples_stored(void)
                  edf_create, edf_open, edf_size, want, want, want * 2);
 
     char bdf_path[ENI_TEST_PATH_MAX];
-
     eni_test_tmp_path(bdf_path, sizeof bdf_path, "eni_test_record_samples.bdf");
     for (int i = 0; i < 3; i++) { hdr.channels[i].digital_min = -8388608; hdr.channels[i].digital_max = 8388607; }
     eni_bdf_file_t bdf;
