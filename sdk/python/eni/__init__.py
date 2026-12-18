@@ -1,4 +1,4 @@
-"""eNI Python SDK — ctypes bindings for the embedded Neural Interface library."""
+"""eNI Python SDK — pure-Python DSP, decoding and a synthetic data provider."""
 
 from .core import ENIProvider, DSPPipeline, NNModel, Decoder, FeedbackController
 
