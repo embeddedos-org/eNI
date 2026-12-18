@@ -313,6 +313,9 @@ eni_status_t eni_edf_create(eni_edf_file_t *edf, const char *path,
     memset(edf, 0, sizeof(*edf));
     edf->header = *header;
     edf->header.format = ENI_FORMAT_EDF;
+    /* Counts records written by this writer; the caller's value (e.g. from
+     * a header copied out of an opened file) must not be carried over. */
+    edf->header.num_records = 0;
     edf->writing = true;
 
     edf->fp = fopen(path, "wb");

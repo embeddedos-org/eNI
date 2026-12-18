@@ -161,6 +161,9 @@ eni_status_t eni_bdf_create(eni_bdf_file_t *bdf, const char *path,
     memset(bdf, 0, sizeof(*bdf));
     bdf->header = *header;
     bdf->header.format = ENI_FORMAT_BDF;
+    /* Counts records written by this writer; the caller's value (e.g. from
+     * a header copied out of an opened file) must not be carried over. */
+    bdf->header.num_records = 0;
     bdf->writing = true;
 
     bdf->fp = fopen(path, "wb");
