@@ -975,6 +975,63 @@ static void test_edf_bdf_record_samples_stored(void)
     else PASS();
 }
 
+/* The record count written by finalize must be the number of records
+ * written, whatever num_records the caller's header carried. create()
+ * used to copy it, so a header taken from an opened file (here: 10
+ * records) finalized as 12 after 2 writes: the file then claims records
+ * 2..11 exist, and reading one is an I/O error instead of ENI_ERR_INVALID. */
+static void test_edf_bdf_create_ignores_header_record_count(void)
+{
+    TEST(edf_bdf_create_ignores_header_record_count);
+    const double rec[4] = {1.0, 2.0, 3.0, 4.0};
+    double buf[4];
+    char msg[320] = "";
+
+    eni_data_header_t hdr;
+    short_record_header(&hdr);
+    hdr.num_records = 10;
+
+    /* Relative paths: ctest runs this in the build tree. */
+    const char *edf_path = "eni_test_create_record_count.edf";
+    eni_edf_file_t edf;
+    assert(eni_edf_create(&edf, edf_path, &hdr) == ENI_OK);
+    assert(eni_edf_write_record(&edf, rec, 4) == ENI_OK);
+    assert(eni_edf_write_record(&edf, rec, 4) == ENI_OK);
+    assert(eni_edf_finalize(&edf) == ENI_OK);
+    eni_edf_file_t erd;
+    assert(eni_edf_open(&erd, edf_path) == ENI_OK);
+    int64_t edf_records = erd.header.num_records;
+    eni_status_t edf_last = eni_edf_read_record(&erd, 1, buf, 4);
+    eni_status_t edf_past = eni_edf_read_record(&erd, 2, buf, 4);
+    eni_edf_close(&erd);
+    remove(edf_path);
+    if (edf_records != 2 || edf_last != ENI_OK || edf_past != ENI_ERR_INVALID)
+        snprintf(msg, sizeof(msg), "EDF: %lld records declared (want 2), read_record(1)=%d, read_record(2)=%d",
+                 (long long)edf_records, (int)edf_last, (int)edf_past);
+
+    const char *bdf_path = "eni_test_create_record_count.bdf";
+    eni_bdf_file_t bdf;
+    assert(eni_bdf_create(&bdf, bdf_path, &hdr) == ENI_OK);
+    assert(eni_bdf_write_record(&bdf, rec, 4) == ENI_OK);
+    assert(eni_bdf_write_record(&bdf, rec, 4) == ENI_OK);
+    assert(eni_bdf_finalize(&bdf) == ENI_OK);
+    eni_bdf_file_t brd;
+    assert(eni_bdf_open(&brd, bdf_path) == ENI_OK);
+    int64_t bdf_records = brd.header.num_records;
+    eni_status_t bdf_last = eni_bdf_read_record(&brd, 1, buf, 4);
+    eni_status_t bdf_past = eni_bdf_read_record(&brd, 2, buf, 4);
+    eni_bdf_close(&brd);
+    remove(bdf_path);
+    if (bdf_records != 2 || bdf_last != ENI_OK || bdf_past != ENI_ERR_INVALID) {
+        size_t used = strlen(msg);
+        snprintf(msg + used, sizeof(msg) - used, "%sBDF: %lld records declared (want 2), read_record(1)=%d, read_record(2)=%d",
+                 used ? "; " : "", (long long)bdf_records, (int)bdf_last, (int)bdf_past);
+    }
+
+    if (msg[0]) FAIL(msg);
+    else PASS();
+}
+
 int main(void)
 {
     printf("=== Data Format Tests ===\n");
@@ -997,6 +1054,7 @@ int main(void)
     test_edf_bdf_write_short_record_refused();
     test_edf_bdf_write_long_record_refused();
     test_edf_bdf_record_samples_stored();
+    test_edf_bdf_create_ignores_header_record_count();
     printf("\n%d/%d tests passed\n", tests_passed, tests_run);
     return tests_failed > 0 ? 1 : 0;
 }
