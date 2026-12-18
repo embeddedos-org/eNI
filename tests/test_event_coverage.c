@@ -11,6 +11,20 @@
 #include <assert.h>
 #include "eni/common.h"
 
+#ifdef _WIN32
+#include <io.h>
+#define eni_test_dup   _dup
+#define eni_test_dup2  _dup2
+#define eni_test_close _close
+#define eni_test_fileno _fileno
+#else
+#include <unistd.h>
+#define eni_test_dup   dup
+#define eni_test_dup2  dup2
+#define eni_test_close close
+#define eni_test_fileno fileno
+#endif
+
 static int tests_run    = 0;
 static int tests_passed = 0;
 static int tests_failed = 0;
@@ -275,6 +289,50 @@ static void test_event_long_intent(void)
 
 /* ---------- main ---------- */
 
+/* ---------- eni_event_print: feedback type ---------- */
+
+/* Run eni_event_print() with stdout redirected to a temporary file and
+ * return what it wrote. */
+static int capture_event_print(const eni_event_t *ev, char *out, size_t out_size)
+{
+    FILE *tmp = tmpfile();
+    if (!tmp) return -1;
+    fflush(stdout);
+    int saved = eni_test_dup(eni_test_fileno(stdout));
+    if (saved < 0) { fclose(tmp); return -1; }
+    eni_test_dup2(eni_test_fileno(tmp), eni_test_fileno(stdout));
+    eni_event_print(ev);
+    fflush(stdout);
+    eni_test_dup2(saved, eni_test_fileno(stdout));
+    eni_test_close(saved);
+    rewind(tmp);
+    size_t n = fread(out, 1, out_size - 1, tmp);
+    out[n] = '\0';
+    fclose(tmp);
+    return 0;
+}
+
+static void test_event_print_feedback(void)
+{
+    TEST(event_print_feedback);
+    eni_event_t ev;
+    eni_event_init(&ev, ENI_EVENT_FEEDBACK, "src-fb");
+    ev.payload.feedback.type         = ENI_STIM_HAPTIC;
+    ev.payload.feedback.channel      = 3;
+    ev.payload.feedback.amplitude    = 0.5f;
+    ev.payload.feedback.duration_ms  = 200;
+    ev.payload.feedback.frequency_hz = 100.0f;
+
+    char buf[512];
+    if (capture_event_print(&ev, buf, sizeof(buf)) != 0) { FAIL("could not capture stdout"); return; }
+    if (strstr(buf, "type=unknown")) { FAIL("feedback event printed as type=unknown"); return; }
+    if (!strstr(buf, "type=feedback")) { FAIL("missing type=feedback"); return; }
+    if (!strstr(buf, "channel=3") || !strstr(buf, "duration=200 ms")) {
+        FAIL("feedback payload not printed"); return;
+    }
+    PASS();
+}
+
 int main(void)
 {
     printf("=== event.c Coverage Tests ===\n\n");
@@ -286,6 +344,7 @@ int main(void)
     test_event_print_raw();
     test_event_print_control();
     test_event_print_features_empty();
+    test_event_print_feedback();
 
     /* Overflow */
     test_event_feature_overflow();

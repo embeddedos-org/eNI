@@ -82,6 +82,7 @@ void eni_event_print(const eni_event_t *ev)
     case ENI_EVENT_FEATURES: type_str = "features"; break;
     case ENI_EVENT_RAW:      type_str = "raw";      break;
     case ENI_EVENT_CONTROL:  type_str = "control";  break;
+    case ENI_EVENT_FEEDBACK: type_str = "feedback"; break;
     }
 
     printf("[event] id=%u v=%u type=%s source=%s\n",
@@ -99,5 +100,13 @@ void eni_event_print(const eni_event_t *ev)
         }
     } else if (ev->type == ENI_EVENT_RAW) {
         printf("  raw: %zu bytes\n", ev->payload.raw.len);
+    } else if (ev->type == ENI_EVENT_FEEDBACK) {
+        printf("  feedback: stim_type=%d channel=%u amplitude=%.3f "
+               "duration=%u ms frequency=%.2f Hz\n",
+               (int)ev->payload.feedback.type,
+               (unsigned)ev->payload.feedback.channel,
+               (double)ev->payload.feedback.amplitude,
+               (unsigned)ev->payload.feedback.duration_ms,
+               (double)ev->payload.feedback.frequency_hz);
     }
 }
