@@ -71,7 +71,7 @@ int  eni_atomic_compare_exchange(eni_atomic_int_t *a, int expected, int desired)
   #include <windows.h>
   struct eni_mutex_s   { CRITICAL_SECTION cs; bool initialized; };
   struct eni_condvar_s { CONDITION_VARIABLE cv; bool initialized; };
-  struct eni_thread_s  { HANDLE handle; eni_thread_func_t func; void *arg; };
+  struct eni_thread_s  { HANDLE handle; eni_thread_func_t func; void *arg; void *retval; };
 #elif defined(__APPLE__) || defined(__linux__) || defined(__unix__) || defined(_POSIX_VERSION)
   #include <pthread.h>
   struct eni_mutex_s   { pthread_mutex_t mtx; bool initialized; };

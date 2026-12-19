@@ -54,6 +54,28 @@ static void test_condvar_wait_signal(void)
     eni_mutex_destroy(&g_mtx);
 }
 
+/* ── Test: thread_join hands back the thread function's pointer ── */
+static int g_join_target;
+
+static void *pointer_returning_thread(void *arg)
+{
+    (void)arg;
+    return &g_join_target;
+}
+
+static void test_thread_join_returns_pointer(void)
+{
+    TEST(thread_join_returns_pointer);
+    eni_thread_t thr;
+    if (eni_thread_create(&thr, pointer_returning_thread, NULL) != ENI_OK) {
+        FAIL("create failed"); return;
+    }
+    void *retval = NULL;
+    if (eni_thread_join(&thr, &retval) != ENI_OK) { FAIL("join failed"); return; }
+    if (retval != &g_join_target) { FAIL("join did not return the thread's pointer"); return; }
+    PASS();
+}
+
 /* ── Test: condvar broadcast ── */
 static volatile int g_broadcast_count = 0;
 static eni_mutex_t g_bc_mtx;
@@ -203,6 +225,7 @@ int main(void)
     printf("=== ENI Platform Extended Tests ===\n\n");
     eni_platform_init();
     test_condvar_wait_signal();
+    test_thread_join_returns_pointer();
     test_condvar_broadcast();
     test_condvar_timedwait_timeout();
     test_thread_detach();
