@@ -68,6 +68,30 @@ static void test_parse_array(void)
     PASS();
 }
 
+/* A JSON text is one value, optionally surrounded by whitespace. Anything
+ * after it means the input is not what the caller thinks: two objects run
+ * together, or a stray brace, must not load as just the first value. */
+static void test_parse_rejects_trailing_content(void)
+{
+    TEST(json_parse_rejects_trailing_content);
+    const char *bad[2] = {"{\"a\": 1}{\"a\": 2}", "{\"a\": 1}}"};
+    eni_json_value_t root;
+    for (int i = 0; i < 2; i++) {
+        eni_status_t rc = eni_json_parse(bad[i], &root);
+        eni_json_free(&root);
+        if (rc == ENI_OK) {
+            char msg[96];
+            snprintf(msg, sizeof(msg), "%s accepted", bad[i]);
+            FAIL(msg);
+            return;
+        }
+    }
+    eni_status_t rc = eni_json_parse("  {\"a\": 1}\r\n\t ", &root);
+    eni_json_free(&root);
+    if (rc != ENI_OK) { FAIL("trailing whitespace rejected"); return; }
+    PASS();
+}
+
 static void test_parse_null(void)
 {
     TEST(json_parse_null);
@@ -153,6 +177,7 @@ int main(void)
     test_parse_object();
     test_parse_nested();
     test_parse_array();
+    test_parse_rejects_trailing_content();
     test_parse_null();
     test_parse_escape();
     test_parse_unicode_escape();
