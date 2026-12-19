@@ -45,10 +45,21 @@ eni_policy_verdict_t eni_policy_evaluate(const eni_policy_engine_t *engine,
 {
     if (!engine || !action) return ENI_POLICY_DENY;
 
+    /* add_rule() stores at most ENI_POLICY_ACTION_MAX - 1 characters, so
+     * compare no more than that: a rule added for a longer action must
+     * still match that action. A shorter rule ends in its NUL within the
+     * limit, so it still only matches its action exactly.
+     * A stored prefix cannot tell two long actions apart, so a long action
+     * honours only a restrictive verdict (DENY, CONFIRM) by prefix: a
+     * truncated ALLOW rule never grants it, which keeps a default-deny
+     * engine fail-closed for long actions, as it was before. */
+    bool long_action = strlen(action) > ENI_POLICY_ACTION_MAX - 1;
     for (int i = 0; i < engine->count; i++) {
-        if (strcmp(engine->rules[i].action, action) == 0) {
-            return engine->rules[i].verdict;
-        }
+        if (strncmp(engine->rules[i].action, action, ENI_POLICY_ACTION_MAX - 1) != 0)
+            continue;
+        if (long_action && engine->rules[i].verdict == ENI_POLICY_ALLOW)
+            continue;
+        return engine->rules[i].verdict;
     }
 
     return engine->default_deny ? ENI_POLICY_DENY : ENI_POLICY_ALLOW;
