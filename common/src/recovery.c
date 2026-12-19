@@ -92,7 +92,13 @@ void eni_auto_reconnect_init(eni_auto_reconnect_t *ar,
                               int max_retries, uint32_t base_delay_ms)
 {
     if (!ar) return;
-    eni_recovery_init(&ar->recovery, max_retries, base_delay_ms, base_delay_ms * 64);
+    /* 64 x base in 64-bit, capped at UINT32_MAX: in uint32_t a base of
+     * 2^26 ms or more wrapped, and a cap of 2^32 became 0, which clamped
+     * every backoff delay to 0 ms. */
+    uint64_t max_delay = (uint64_t)base_delay_ms * 64;
+    if (max_delay > UINT32_MAX)
+        max_delay = UINT32_MAX;
+    eni_recovery_init(&ar->recovery, max_retries, base_delay_ms, (uint32_t)max_delay);
     ar->connect_fn  = fn;
     ar->connect_ctx = ctx;
     ar->connected   = false;
