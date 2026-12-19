@@ -65,6 +65,14 @@ add_test(NAME eni_neuralink_tests COMMAND eni_test_neuralink)
 set_tests_properties(eni_neuralink_tests PROPERTIES LABELS "unit")
 eni_add_memcheck_target(eni_test_neuralink)
 
+# --- test_provider_neuralink: the real providers/neuralink/neuralink.c ---
+if(ENI_PROVIDER_NEURALINK)
+    add_executable(eni_test_provider_neuralink test_provider_neuralink.c)
+    target_link_libraries(eni_test_provider_neuralink PRIVATE eni_common eni_providers)
+    add_test(NAME eni_provider_neuralink_tests COMMAND eni_test_provider_neuralink)
+    set_tests_properties(eni_provider_neuralink_tests PROPERTIES LABELS "unit")
+endif()
+
 # --- test_filter: Min filter ---
 add_executable(eni_test_filter test_filter.c)
 target_link_libraries(eni_test_filter PRIVATE eni_common eni_min)
