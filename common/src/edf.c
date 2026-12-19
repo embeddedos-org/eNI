@@ -43,7 +43,21 @@ static void write_fixed_int(FILE *fp, int val, int len)
 static void write_fixed_double(FILE *fp, double val, int len)
 {
     char buf[32];
-    snprintf(buf, sizeof(buf), "%.6g", val);
+    /* The field is len characters and a longer number cannot be cut short:
+     * "-1.25e-05" cut to 8 is "-1.25e-0", which reads back as -1.25. Drop
+     * the exponent's leading zeros, then significant digits, until it fits.
+     * One significant digit always fits 8 characters ("-1e-308"). */
+    for (int prec = len; prec > 0; prec--) {
+        snprintf(buf, sizeof(buf), "%.*g", prec, val);
+        char *e = strchr(buf, 'e');
+        if (e) {
+            char *digits = e + 2; /* past 'e' and its sign */
+            char *nz = digits;
+            while (*nz == '0' && nz[1] != '\0') nz++;
+            memmove(digits, nz, strlen(nz) + 1);
+        }
+        if ((int)strlen(buf) <= len) break;
+    }
     write_fixed(fp, buf, len);
 }
 

@@ -600,6 +600,74 @@ static void test_bdf_header_full_width_fields(void)
     if (ok) PASS();
 }
 
+/* A physical min/max is stored in an 8-character field. "%.6g" writes
+ * -1.25e-05 as the 9 characters "-1.25e-05"; cutting that to 8 left
+ * "-1.25e-0", which reads back as -1.25, 100000 times too large, and every
+ * sample of the channel is scaled by it. The writer must choose a form that
+ * fits the field instead of truncating one that does not. */
+static bool header_range_reads_back(const eni_data_header_t *got, double lo, double hi)
+{
+    return fabs(got->channels[0].physical_min - lo) <= fabs(lo) * 1e-3 &&
+           fabs(got->channels[0].physical_max - hi) <= fabs(hi) * 1e-3;
+}
+
+static void test_edf_bdf_header_numbers_fit_field(void)
+{
+    TEST(edf_bdf_header_numbers_fit_field);
+    const double lo = -1.25e-05, hi = 1.25e-05; /* +-12.5 uV, in volts */
+    eni_data_header_t hdr;
+    eni_data_header_init(&hdr);
+    hdr.num_channels = 1;
+    hdr.record_duration = 1.0;
+    strcpy(hdr.channels[0].label, "C3");
+    hdr.channels[0].physical_min = lo;
+    hdr.channels[0].physical_max = hi;
+    hdr.channels[0].samples_per_record = 1;
+    const double sample[1] = {1.0e-05};
+    char msg[256] = "";
+
+    const char *edf_path = "eni_test_header_numbers.edf";
+    hdr.channels[0].digital_min = -32768;
+    hdr.channels[0].digital_max = 32767;
+    eni_edf_file_t *edf = (eni_edf_file_t *)malloc(sizeof(*edf));
+    assert(edf != NULL);
+    assert(eni_edf_create(edf, edf_path, &hdr) == ENI_OK);
+    assert(eni_edf_write_record(edf, sample, 1) == ENI_OK);
+    assert(eni_edf_finalize(edf) == ENI_OK);
+    assert(eni_edf_open(edf, edf_path) == ENI_OK);
+    double eback = 0.0;
+    assert(eni_edf_read_record(edf, 0, &eback, 1) == ENI_OK);
+    if (!header_range_reads_back(&edf->header, lo, hi) || fabs(eback - sample[0]) > 1e-8)
+        snprintf(msg, sizeof(msg), "EDF: range %g..%g, sample %g (want %g..%g, %g)",
+                 edf->header.channels[0].physical_min, edf->header.channels[0].physical_max,
+                 eback, lo, hi, sample[0]);
+    eni_edf_close(edf);
+    free(edf);
+    remove(edf_path);
+
+    const char *bdf_path = "eni_test_header_numbers.bdf";
+    hdr.channels[0].digital_min = -8388608;
+    hdr.channels[0].digital_max = 8388607;
+    eni_bdf_file_t bdf;
+    assert(eni_bdf_create(&bdf, bdf_path, &hdr) == ENI_OK);
+    assert(eni_bdf_write_record(&bdf, sample, 1) == ENI_OK);
+    assert(eni_bdf_finalize(&bdf) == ENI_OK);
+    assert(eni_bdf_open(&bdf, bdf_path) == ENI_OK);
+    double bback = 0.0;
+    assert(eni_bdf_read_record(&bdf, 0, &bback, 1) == ENI_OK);
+    if (!header_range_reads_back(&bdf.header, lo, hi) || fabs(bback - sample[0]) > 1e-8) {
+        size_t used = strlen(msg);
+        snprintf(msg + used, sizeof(msg) - used, "%sBDF: range %g..%g, sample %g",
+                 used ? "; " : "", bdf.header.channels[0].physical_min,
+                 bdf.header.channels[0].physical_max, bback);
+    }
+    eni_bdf_close(&bdf);
+    remove(bdf_path);
+
+    if (msg[0]) FAIL(msg);
+    else PASS();
+}
+
 static void test_annotation_system(void)
 {
     TEST(annotation_system);
@@ -990,6 +1058,7 @@ int main(void)
     test_edf_read_annotations_complete_read_reports_no_loss();
     test_edf_read_annotations_bounds_scan_to_file();
     test_bdf_header_full_width_fields();
+    test_edf_bdf_header_numbers_fit_field();
     test_annotation_system();
     test_xdf_open_sets_sample_count();
     test_xdf_open_bounds_sample_count_to_file();
