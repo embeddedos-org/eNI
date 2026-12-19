@@ -158,6 +158,8 @@ eni_status_t eni_bdf_create(eni_bdf_file_t *bdf, const char *path,
                              const eni_data_header_t *header)
 {
     if (!bdf || !path || !header) return ENI_ERR_INVALID;
+    if (header->num_channels <= 0 || header->num_channels > ENI_DATA_MAX_CHANNELS)
+        return ENI_ERR_INVALID;
     memset(bdf, 0, sizeof(*bdf));
     bdf->header = *header;
     bdf->header.format = ENI_FORMAT_BDF;
