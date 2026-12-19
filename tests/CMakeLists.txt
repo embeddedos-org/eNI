@@ -360,6 +360,15 @@ target_link_libraries(eni_test_types_coverage PRIVATE eni_common)
 add_test(NAME eni_types_coverage_tests COMMAND eni_test_types_coverage)
 set_tests_properties(eni_types_coverage_tests PROPERTIES LABELS "unit")
 
+# math_ops.h: header-only DSP helpers (common/math)
+add_executable(eni_test_math_ops test_math_ops.c)
+target_include_directories(eni_test_math_ops PRIVATE ${CMAKE_SOURCE_DIR}/common/math/include)
+if(UNIX AND NOT APPLE)
+    target_link_libraries(eni_test_math_ops PRIVATE m)
+endif()
+add_test(NAME eni_math_ops_tests COMMAND eni_test_math_ops)
+set_tests_properties(eni_math_ops_tests PROPERTIES LABELS "unit")
+
 # log.c: all log levels, filtering, output redirect, null module
 add_executable(eni_test_log_coverage test_log_coverage.c)
 target_link_libraries(eni_test_log_coverage PRIVATE eni_common)
