@@ -189,6 +189,18 @@ if(ENI_BUILD_NN)
     set_tests_properties(eni_quant_conv1d_tests PROPERTIES LABELS "unit")
 endif()
 
+# test_onnx_loader: ONNX protobuf parser (common/nn). No library builds
+# common/nn/src, so compile the source into the test.
+if(ENI_BUILD_NN)
+    add_executable(eni_test_onnx_loader
+        test_onnx_loader.c
+        ${CMAKE_CURRENT_SOURCE_DIR}/../common/nn/src/onnx_loader.c)
+    target_include_directories(eni_test_onnx_loader PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/../common/nn/include)
+    add_test(NAME eni_onnx_loader_tests COMMAND eni_test_onnx_loader)
+    set_tests_properties(eni_onnx_loader_tests PROPERTIES LABELS "unit")
+endif()
+
 # test_decoder: Neural decoder
 if(ENI_BUILD_DECODER)
     add_executable(eni_test_decoder test_decoder.c)
