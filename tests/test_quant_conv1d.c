@@ -108,6 +108,44 @@ static void test_no_padding_unchanged(void)
     PASS("no_padding_unchanged");
 }
 
+/* A tensor holds at most ENI_QUANT_MAX_SIZE (4096) elements, so a shape
+ * that needs more than that cannot describe its data and is refused rather
+ * than read past the end of data[]. Each case below keeps the output within
+ * 4096 elements, which was the only size checked. */
+static void test_shape_beyond_storage_refused(void)
+{
+    eni_quant_params_t op = { 1.0f, 0, false };
+
+    /* conv1d input [2][4096] = 8192 elements (output [1][4096]). */
+    setup(2, 4096, 1, 1, 1.0f, 0, 1.0f, 0);
+    CHECK(eni_quant_conv1d(&in_t, &w_t, NULL, &out_t, 1, 0, &op) == -2,
+          "conv1d input [2][4096]: not refused");
+
+    /* conv1d weight [64][16][4] = 4096 elements fits; [64][32][4] = 8192
+     * does not (input [32][4], output [64][1]). */
+    setup(16, 4, 64, 4, 1.0f, 0, 1.0f, 0);
+    CHECK(eni_quant_conv1d(&in_t, &w_t, NULL, &out_t, 1, 0, &op) == 0,
+          "conv1d weight [64][16][4]: refused");
+    setup(32, 4, 64, 4, 1.0f, 0, 1.0f, 0);
+    CHECK(eni_quant_conv1d(&in_t, &w_t, NULL, &out_t, 1, 0, &op) == -2,
+          "conv1d weight [64][32][4]: not refused");
+
+    /* linear weight [4096][2] = 8192 elements (input 2, output 4096). */
+    setup(1, 1, 1, 1, 1.0f, 0, 1.0f, 0);
+    in_t.num_dims = 1;
+    in_t.shape[0] = 2;
+    in_t.size = 2;
+    w_t.num_dims = 2;
+    w_t.shape[0] = 4096;
+    w_t.shape[1] = 2;
+    CHECK(eni_quant_linear(&in_t, &w_t, NULL, &out_t, &op) == -2,
+          "linear weight [4096][2]: not refused");
+    w_t.shape[0] = 2048;
+    CHECK(eni_quant_linear(&in_t, &w_t, NULL, &out_t, &op) == 0 && out_t.size == 2048,
+          "linear weight [2048][2]: refused");
+    PASS("shape_beyond_storage_refused");
+}
+
 /* xorshift32, so every run sees the same cases. */
 static uint32_t next_u32(uint32_t *s)
 {
@@ -165,6 +203,7 @@ int main(void)
     printf("=== quantised conv1d padding tests ===\n");
     test_worked_example();
     test_no_padding_unchanged();
+    test_shape_beyond_storage_refused();
     test_random_against_reference();
     printf("=== %d passed, %d failed ===\n", passed, failed);
     return failed ? 1 : 0;
