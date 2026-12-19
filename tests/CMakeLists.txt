@@ -79,6 +79,12 @@ add_test(NAME eni_normalizer_tests COMMAND eni_test_normalizer)
 set_tests_properties(eni_normalizer_tests PROPERTIES LABELS "unit")
 eni_add_memcheck_target(eni_test_normalizer)
 
+# --- test_fixed_point: header-only Q15/Q31 helpers (common/math) ---
+add_executable(eni_test_fixed_point test_fixed_point.c)
+target_include_directories(eni_test_fixed_point PRIVATE ${CMAKE_SOURCE_DIR}/common/math/include)
+add_test(NAME eni_fixed_point_tests COMMAND eni_test_fixed_point)
+set_tests_properties(eni_fixed_point_tests PROPERTIES LABELS "unit")
+
 # --- BCI Feature Tests ---
 
 # test_event_feedback: Feedback event types

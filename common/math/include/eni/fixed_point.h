@@ -48,7 +48,14 @@ static inline float eni_q15_to_float(q15_t q) {
 
 static inline q15_t eni_int16_to_q15(int16_t x, int frac_bits) {
     int shift = Q15_FRAC_BITS - frac_bits;
-    if (shift >= 0) return (q15_t)((int32_t)x << shift);
+    if (shift >= 0) {
+        /* Saturate like the other Q15 helpers: a value at or beyond +1.0
+         * would otherwise wrap, e.g. 1 in Q0 to Q15_MIN (-1.0). */
+        int64_t result = (int64_t)x * ((int64_t)1 << shift); /* no UB for negative x */
+        if (result > Q15_MAX) return Q15_MAX;
+        if (result < Q15_MIN) return Q15_MIN;
+        return (q15_t)result;
+    }
     return (q15_t)(x >> (-shift));
 }
 
