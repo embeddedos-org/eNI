@@ -61,6 +61,17 @@ class TestIPGeolocatorFallback(unittest.TestCase):
         self.assertEqual(res["status"], "fallback")
         self.assertTrue(res["error"])
 
+    def test_api_error_payload_returns_a_labelled_fallback(self):
+        # ipapi.co reports failures (reserved IP, rate limit, ...) in the body
+        # as {"error": true, "reason": ...}. That is not a location: it must
+        # not come back as "success" with the default coordinates.
+        payload = {"ip": "10.0.0.1", "error": True, "reason": "Reserved IP Address"}
+        with mock.patch("urllib.request.urlopen", return_value=_response(payload)):
+            res = IPGeolocator().get_location_by_ip()
+        self.assertEqual(res["status"], "fallback")
+        self.assertIn("Reserved IP Address", res["error"])
+        self.assertEqual((res["latitude"], res["longitude"]), (37.7749, -122.4194))
+
     def test_coordinates_are_in_range_on_both_paths(self):
         cases = [
             mock.patch("urllib.request.urlopen", return_value=_response({"latitude": -33.9, "longitude": 151.2})),
