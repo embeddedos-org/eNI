@@ -96,6 +96,14 @@ eni_status_t eni_profile_load(eni_profile_t *profile, const char *path)
     free(buf);
     if (rc != ENI_OK) return rc;
 
+    /* num_channels bounds every loop over the per-channel arrays, including
+     * the ones in eni_profile_save(): refuse a count they cannot hold. */
+    double num_channels = eni_json_get_number(&root, "num_channels", 0.0);
+    if (!(num_channels >= 0.0 && num_channels <= ENI_PROFILE_MAX_CHANNELS)) { /* also NaN */
+        eni_json_free(&root);
+        return ENI_ERR_CONFIG;
+    }
+
     memset(profile, 0, sizeof(*profile));
 
     const char *s = eni_json_get_string(&root, "user_id", "");
@@ -107,7 +115,7 @@ eni_status_t eni_profile_load(eni_profile_t *profile, const char *path)
     s = eni_json_get_string(&root, "device_id", "");
     strncpy(profile->device_id, s, sizeof(profile->device_id) - 1);
 
-    profile->num_channels = (int)eni_json_get_number(&root, "num_channels", 0.0);
+    profile->num_channels = (int)num_channels;
 
     load_float_array(&root, "channel_gains", profile->channel_gains,
                      ENI_PROFILE_MAX_CHANNELS);
