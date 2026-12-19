@@ -18,8 +18,14 @@ static inline int8_t clamp_i8(int32_t v)
     return (int8_t)v;
 }
 
+/* Saturates outside +-1e9: converting a float beyond the int32 range is
+ * undefined (x86 yields INT32_MIN, so a huge positive value clamped to
+ * -128). Every value past the int8 range clamps alike, and the margin keeps
+ * the caller's + zero_point from overflowing. */
 static inline int32_t roundf_to_i32(float v)
 {
+    if (v > 1e9f)  return 1000000000;
+    if (v < -1e9f) return -1000000000;
     return (int32_t)roundf(v);
 }
 
