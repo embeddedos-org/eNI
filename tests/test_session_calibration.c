@@ -59,6 +59,35 @@ static void test_session_lifecycle(void)
     PASS();
 }
 
+static void test_session_meta_long_key(void)
+{
+    TEST(session_meta_long_key);
+    eni_session_t session;
+    assert(eni_session_init(&session) == ENI_OK);
+
+    /* Longer than eni_session_meta_t.key holds */
+    char key[sizeof(session.metadata[0].key) + 16];
+    memset(key, 'k', sizeof(key) - 1);
+    key[sizeof(key) - 1] = '\0';
+
+    assert(eni_session_set_meta(&session, key, "first") == ENI_OK);
+    const char *v = eni_session_get_meta(&session, key);
+    if (!v || strcmp(v, "first") != 0) { FAIL("get_meta did not find the long key"); eni_session_destroy(&session); return; }
+
+    /* Setting it again updates the entry instead of adding a second one */
+    assert(eni_session_set_meta(&session, key, "second") == ENI_OK);
+    if (session.meta_count != 1) { FAIL("long key was stored twice"); eni_session_destroy(&session); return; }
+    v = eni_session_get_meta(&session, key);
+    if (!v || strcmp(v, "second") != 0) { FAIL("long key was not updated"); eni_session_destroy(&session); return; }
+
+    /* A short key is still matched exactly, not by prefix */
+    assert(eni_session_set_meta(&session, "run", "1") == ENI_OK);
+    if (eni_session_get_meta(&session, "run.extra") != NULL) { FAIL("short key matched by prefix"); eni_session_destroy(&session); return; }
+
+    eni_session_destroy(&session);
+    PASS();
+}
+
 static void test_profile_save_load(void)
 {
     TEST(profile_save_load);
@@ -221,6 +250,7 @@ int main(void)
 {
     printf("=== Session & Calibration Tests ===\n");
     test_session_lifecycle();
+    test_session_meta_long_key();
     test_profile_save_load();
     test_profile_load_keeps_channel_calibration();
     test_calibration_pipeline();
