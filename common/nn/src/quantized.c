@@ -39,6 +39,8 @@ int eni_quant_linear(const eni_quant_tensor_t *input,
     uint32_t wK = weight->shape[1];
     if (wK != K) return -2;
     if (M > ENI_QUANT_MAX_SIZE) return -2;
+    /* The weight must fit in its tensor (K <= MAX_SIZE keeps M * K in range). */
+    if (K > ENI_QUANT_MAX_SIZE || M * K > ENI_QUANT_MAX_SIZE) return -2;
 
     float s_in = input->params.scale;
     int32_t zp_in = input->params.zero_point;
@@ -95,6 +97,9 @@ int eni_quant_conv1d(const eni_quant_tensor_t *input,
     if (wC_in != C_in) return -2;
     if (K > ENI_QUANT_MAX_KERNEL) return -2;
     if (C_out > ENI_QUANT_MAX_CHANNELS) return -2;
+    /* Input and weight must fit in their tensors. */
+    if ((uint64_t)C_in * W_in > ENI_QUANT_MAX_SIZE) return -2;
+    if ((uint64_t)C_out * C_in * K > ENI_QUANT_MAX_SIZE) return -2;
 
     uint32_t W_out = (W_in + 2 * padding - K) / stride + 1;
     if (C_out * W_out > ENI_QUANT_MAX_SIZE) return -2;
