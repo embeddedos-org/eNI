@@ -171,7 +171,13 @@ static eni_status_t parse_number(eni_json_parser_t *p, double *out)
         snprintf(p->error, sizeof(p->error), "expected number at pos %d", p->pos);
         return ENI_ERR_CONFIG;
     }
-    *out = strtod(buf, NULL);
+    /* The whole run must be one number: "1-2" or "1.2.3" is not 1. */
+    char *end;
+    *out = strtod(buf, &end);
+    if (end != buf + i) {
+        snprintf(p->error, sizeof(p->error), "malformed number at pos %d", p->pos - i);
+        return ENI_ERR_CONFIG;
+    }
     return ENI_OK;
 }
 
