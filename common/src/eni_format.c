@@ -103,6 +103,8 @@ eni_status_t eni_native_create(eni_native_file_t *nf, const char *path,
                                 const eni_data_header_t *header, uint16_t flags)
 {
     if (!nf || !path || !header) return ENI_ERR_INVALID;
+    if (header->num_channels < 0 || header->num_channels > ENI_DATA_MAX_CHANNELS)
+        return ENI_ERR_INVALID;
     memset(nf, 0, sizeof(*nf));
     nf->header = *header;
     nf->header.format = ENI_FORMAT_ENI;
