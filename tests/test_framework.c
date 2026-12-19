@@ -8,6 +8,9 @@
 #include "eni_fw/stream_bus.h"
 #include "eni_fw/router.h"
 #include "eni_fw/feedback.h"
+#ifdef ENI_HAS_DECODER
+#include "eni_fw/decoder.h"
+#endif
 #include <math.h>
 
 static int tests_run = 0, tests_passed = 0, tests_failed = 0;
@@ -52,6 +55,32 @@ static void test_router_classify(void)
     PASS();
 }
 
+#ifdef ENI_HAS_DECODER
+/* The primary decoder has weight 1. Adding two more with weights 1 and 2
+ * makes raw weights 1:1:2, normalised 0.25, 0.25, 0.5. */
+static void test_fw_decoder_ensemble_weights(void)
+{
+    TEST(fw_decoder_ensemble_weights);
+    eni_fw_decoder_t dec;
+    eni_decoder_config_t cfg;
+    memset(&cfg, 0, sizeof(cfg));
+    cfg.num_classes = 4;
+    if (eni_fw_decoder_init(&dec, &eni_decoder_energy_ops, &cfg) != ENI_OK) {
+        FAIL("init failed"); return;
+    }
+    eni_fw_decoder_add_ensemble(&dec, &eni_decoder_energy_ops, &cfg, 1.0f);
+    eni_fw_decoder_add_ensemble(&dec, &eni_decoder_energy_ops, &cfg, 2.0f);
+    float w0 = dec.weights[0], w1 = dec.weights[1], w2 = dec.weights[2];
+    eni_fw_decoder_shutdown(&dec);
+    if (fabsf(w0 - 0.25f) > 1e-6f || fabsf(w1 - 0.25f) > 1e-6f || fabsf(w2 - 0.5f) > 1e-6f) {
+        printf("weights %.4f %.4f %.4f ", w0, w1, w2);
+        FAIL("expected 0.25 0.25 0.50");
+        return;
+    }
+    PASS();
+}
+#endif
+
 static void test_fw_feedback_init_nan_max(void)
 {
     TEST(fw_feedback_init_nan_max);
@@ -71,6 +100,9 @@ int main(void)
     test_stream_bus_empty();
     test_stream_bus_push_pop();
     test_router_classify();
+#ifdef ENI_HAS_DECODER
+    test_fw_decoder_ensemble_weights();
+#endif
     test_fw_feedback_init_nan_max();
     printf("\n=== Results: %d/%d passed, %d failed ===\n",
            tests_passed, tests_run, tests_failed);
