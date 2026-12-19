@@ -628,6 +628,50 @@ static void test_annotation_system(void)
     PASS();
 }
 
+/* A stream's nominal_srate must read back as written. The writer used
+ * "%.1f", so a slow stream at 0.05 Hz (one sample per 20 s) was stored as
+ * "0.1" and read back at twice its rate, and 0.01 Hz came back as 0. */
+static void test_xdf_nominal_srate_roundtrip(void)
+{
+    TEST(xdf_nominal_srate_roundtrip);
+    const char *path = "eni_test_xdf_srate.xdf";
+    const double rates[3] = {0.05, 0.01, 2048.0};
+    eni_xdf_file_t *xdf = (eni_xdf_file_t *)malloc(sizeof(*xdf));
+    assert(xdf != NULL);
+
+    assert(eni_xdf_create(xdf, path) == ENI_OK);
+    for (int i = 0; i < 3; i++) {
+        eni_xdf_stream_t s;
+        memset(&s, 0, sizeof(s));
+        s.stream_id = i + 1;
+        snprintf(s.name, sizeof(s.name), "S%d", i + 1);
+        strcpy(s.type, "Misc");
+        s.channel_count = 1;
+        s.nominal_srate = rates[i];
+        assert(eni_xdf_add_stream(xdf, &s) == ENI_OK);
+    }
+    assert(eni_xdf_finalize(xdf) == ENI_OK);
+
+    assert(eni_xdf_open(xdf, path) == ENI_OK);
+    char msg[200] = "";
+    if (xdf->stream_count != 3) {
+        snprintf(msg, sizeof(msg), "%d streams read (want 3)", xdf->stream_count);
+    } else {
+        for (int i = 0; i < 3; i++) {
+            if (fabs(xdf->streams[i].nominal_srate - rates[i]) > rates[i] * 1e-9) {
+                snprintf(msg, sizeof(msg), "stream %d nominal_srate %g read back as %g",
+                         i + 1, rates[i], xdf->streams[i].nominal_srate);
+                break;
+            }
+        }
+    }
+    eni_xdf_close(xdf);
+    free(xdf);
+    remove(path);
+    if (msg[0]) FAIL(msg);
+    else PASS();
+}
+
 /* eni_xdf_open() must report how many samples each stream holds, so a reader
  * can size its buffer as sample_count * channel_count (read_xdf() in the
  * Python binding does exactly that). */
@@ -991,6 +1035,7 @@ int main(void)
     test_edf_read_annotations_bounds_scan_to_file();
     test_bdf_header_full_width_fields();
     test_annotation_system();
+    test_xdf_nominal_srate_roundtrip();
     test_xdf_open_sets_sample_count();
     test_xdf_open_bounds_sample_count_to_file();
     test_recorder_stop_with_partial_record();

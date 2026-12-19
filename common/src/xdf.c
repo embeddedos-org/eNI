@@ -284,7 +284,7 @@ eni_status_t eni_xdf_add_stream(eni_xdf_file_t *xdf, const eni_xdf_stream_t *str
         "<?xml version=\"1.0\"?><info>"
         "<name>%s</name><type>%s</type>"
         "<channel_count>%d</channel_count>"
-        "<nominal_srate>%.1f</nominal_srate>"
+        "<nominal_srate>%.17g</nominal_srate>"
         "<channel_format>%s</channel_format>"
         "</info>",
         stream->name, stream->type,
