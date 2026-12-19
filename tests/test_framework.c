@@ -65,6 +65,48 @@ static void test_fw_feedback_init_nan_max(void)
     PASS();
 }
 
+static int g_nan_conf_stimulations = 0;
+
+static eni_status_t nan_conf_stimulate(eni_stimulator_t *stim, const eni_stim_params_t *params)
+{
+    (void)stim; (void)params;
+    g_nan_conf_stimulations++;
+    return ENI_OK;
+}
+
+static const eni_stimulator_ops_t k_nan_conf_stim_ops = {
+    .name = "nan_conf_mock",
+    .stimulate = nan_conf_stimulate,
+};
+
+/* A NaN confidence is not >= any min_confidence, so it must not trigger. */
+static void test_fw_feedback_nan_confidence_no_stim(void)
+{
+    TEST(fw_feedback_nan_confidence_no_stim);
+    eni_fw_feedback_t fb;
+    eni_stimulator_t stim;
+    memset(&stim, 0, sizeof(stim));
+    stim.ops = &k_nan_conf_stim_ops;
+    eni_stim_params_t pulse = { ENI_STIM_HAPTIC, 0, 0.5f, 100, 10.0f, 0 };
+
+    if (eni_fw_feedback_init(&fb, NULL, 1.0f, 1000) != ENI_OK) { FAIL("init failed"); return; }
+    eni_fw_feedback_add_output(&fb, &stim);
+    eni_fw_feedback_add_rule(&fb, "select", 0.80f, &pulse, ENI_FW_ADAPT_NONE, 0.0f);
+
+    g_nan_conf_stimulations = 0;
+    eni_event_t ev, fb_ev;
+    eni_event_init(&ev, ENI_EVENT_INTENT, "test");
+    eni_event_set_intent(&ev, "select", NAN);
+    eni_status_t rc = eni_fw_feedback_evaluate(&fb, &ev, &fb_ev, 10000);
+    eni_fw_feedback_shutdown(&fb);
+    if (rc != ENI_ERR_NOT_FOUND || g_nan_conf_stimulations != 0) {
+        printf("rc=%s stimulations=%d ", eni_status_str(rc), g_nan_conf_stimulations);
+        FAIL("a NaN confidence must not match a rule");
+        return;
+    }
+    PASS();
+}
+
 int main(void)
 {
     printf("=== ENI Framework Tests ===\n\n");
@@ -72,6 +114,7 @@ int main(void)
     test_stream_bus_push_pop();
     test_router_classify();
     test_fw_feedback_init_nan_max();
+    test_fw_feedback_nan_confidence_no_stim();
     printf("\n=== Results: %d/%d passed, %d failed ===\n",
            tests_passed, tests_run, tests_failed);
     return tests_failed > 0 ? 1 : 0;
