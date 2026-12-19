@@ -108,6 +108,31 @@ static void test_no_padding_unchanged(void)
     PASS("no_padding_unchanged");
 }
 
+/* A result beyond the int8 range saturates. Input 100 * weight 100 (both at
+ * scale 1, zero point 0) is the real value 10000; at an output scale of 1e-6
+ * that is 1e10 quantised units, far above 127, so the output is 127. The
+ * same holds for eni_quant_quantize(): 3000.0 at scale 1e-6 is 3e9 units,
+ * so 127; -3000.0 is -128. Converting such a float straight to int32 is
+ * undefined, and on x86 yields INT32_MIN, which clamped to -128. */
+static void test_large_result_saturates(void)
+{
+    setup(1, 1, 1, 1, 1.0f, 0, 1.0f, 0);
+    in_t.data[0] = 100;
+    w_t.data[0] = 100;
+    eni_quant_params_t op = { 1e-6f, 0, false };
+
+    CHECK(eni_quant_conv1d(&in_t, &w_t, NULL, &out_t, 1, 0, &op) == 0, "conv1d refused a valid call");
+    CHECK(out_t.size == 1 && out_t.data[0] == 127,
+          "conv1d: 1e10 units gave %d, want 127", out_t.data[0]);
+
+    float big[2] = { 3000.0f, -3000.0f };
+    CHECK(eni_quant_quantize(big, 2, &out_t, &op) == 0, "quantize refused a valid call");
+    CHECK(out_t.data[0] == 127 && out_t.data[1] == -128,
+          "quantize: [3e9, -3e9] units gave [%d, %d], want [127, -128]",
+          out_t.data[0], out_t.data[1]);
+    PASS("large_result_saturates");
+}
+
 /* xorshift32, so every run sees the same cases. */
 static uint32_t next_u32(uint32_t *s)
 {
@@ -165,6 +190,7 @@ int main(void)
     printf("=== quantised conv1d padding tests ===\n");
     test_worked_example();
     test_no_padding_unchanged();
+    test_large_result_saturates();
     test_random_against_reference();
     printf("=== %d passed, %d failed ===\n", passed, failed);
     return failed ? 1 : 0;
