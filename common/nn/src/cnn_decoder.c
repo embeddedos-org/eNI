@@ -159,6 +159,9 @@ int eni_cnn_decoder_forward(eni_cnn_decoder_t *dec,
 {
     if (!dec || !input) return -1;
     if (!dec->initialised) return -3;
+    /* A kernel wider than the padded input has no output position, and the
+     * conv output length would wrap below zero. */
+    if (dec->input_length + 2 * dec->conv.padding < dec->conv.kernel_size) return -2;
 
     uint32_t conv_len = 0;
     uint32_t pool_len = 0;
