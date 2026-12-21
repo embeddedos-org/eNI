@@ -44,6 +44,18 @@ add_test(NAME eni_provider_tests COMMAND eni_test_providers)
 set_tests_properties(eni_provider_tests PROPERTIES LABELS "unit")
 eni_add_memcheck_target(eni_test_providers)
 
+# --- test_recorder: Recording engine (state machine, ring, EDF output) ---
+if(ENI_BUILD_DATA_FORMATS)
+    add_executable(eni_test_recorder test_recorder.c)
+    target_link_libraries(eni_test_recorder PRIVATE eni_common eni_platform)
+    if(UNIX AND NOT APPLE)
+        target_link_libraries(eni_test_recorder PRIVATE m)
+    endif()
+    add_test(NAME eni_recorder_tests COMMAND eni_test_recorder)
+    set_tests_properties(eni_recorder_tests PROPERTIES LABELS "unit")
+    eni_add_memcheck_target(eni_test_recorder)
+endif()
+
 # --- test_event: Event system ---
 add_executable(eni_test_event test_event.c)
 target_link_libraries(eni_test_event PRIVATE eni_common)
