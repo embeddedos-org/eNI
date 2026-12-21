@@ -15,6 +15,15 @@ add_test(NAME eni_common_tests COMMAND eni_test_common)
 set_tests_properties(eni_common_tests PROPERTIES LABELS "unit")
 eni_add_memcheck_target(eni_test_common)
 
+# --- test_annotation: Annotation list (markers, epochs, tags) ---
+if(ENI_BUILD_DATA_FORMATS)
+    add_executable(eni_test_annotation test_annotation.c)
+    target_link_libraries(eni_test_annotation PRIVATE eni_common)
+    add_test(NAME eni_annotation_tests COMMAND eni_test_annotation)
+    set_tests_properties(eni_annotation_tests PROPERTIES LABELS "unit")
+    eni_add_memcheck_target(eni_test_annotation)
+endif()
+
 add_executable(eni_test_min test_min.c)
 target_link_libraries(eni_test_min PRIVATE eni_common eni_min)
 add_test(NAME eni_min_tests COMMAND eni_test_min)
