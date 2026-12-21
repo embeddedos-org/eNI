@@ -58,6 +58,13 @@ add_test(NAME eni_policy_tests COMMAND eni_test_policy)
 set_tests_properties(eni_policy_tests PROPERTIES LABELS "unit")
 eni_add_memcheck_target(eni_test_policy)
 
+# --- test_tool_call: Tool registry ---
+add_executable(eni_test_tool_call test_tool_call.c)
+target_link_libraries(eni_test_tool_call PRIVATE eni_common)
+add_test(NAME eni_tool_call_tests COMMAND eni_test_tool_call)
+set_tests_properties(eni_tool_call_tests PROPERTIES LABELS "unit")
+eni_add_memcheck_target(eni_test_tool_call)
+
 # --- test_neuralink: Neuralink provider ---
 add_executable(eni_test_neuralink test_neuralink.c)
 target_link_libraries(eni_test_neuralink PRIVATE eni_common eni_providers)
