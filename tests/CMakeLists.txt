@@ -360,6 +360,15 @@ target_link_libraries(eni_test_types_coverage PRIVATE eni_common)
 add_test(NAME eni_types_coverage_tests COMMAND eni_test_types_coverage)
 set_tests_properties(eni_types_coverage_tests PROPERTIES LABELS "unit")
 
+# min/src/service.c: init wiring, start/stop, tick pipeline, shutdown
+if(ENI_BUILD_MIN)
+    add_executable(eni_test_min_service test_min_service.c)
+    target_link_libraries(eni_test_min_service PRIVATE eni_common eni_min)
+    add_test(NAME eni_min_service_tests COMMAND eni_test_min_service)
+    set_tests_properties(eni_min_service_tests PROPERTIES LABELS "unit")
+    eni_add_memcheck_target(eni_test_min_service)
+endif()
+
 # log.c: all log levels, filtering, output redirect, null module
 add_executable(eni_test_log_coverage test_log_coverage.c)
 target_link_libraries(eni_test_log_coverage PRIVATE eni_common)
