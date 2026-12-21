@@ -51,6 +51,18 @@ add_test(NAME eni_event_tests COMMAND eni_test_event)
 set_tests_properties(eni_event_tests PROPERTIES LABELS "unit")
 eni_add_memcheck_target(eni_test_event)
 
+# --- test_data_format_api: Format detection, names, header init ---
+if(ENI_BUILD_DATA_FORMATS)
+    add_executable(eni_test_data_format_api test_data_format_api.c)
+    target_link_libraries(eni_test_data_format_api PRIVATE eni_common)
+    if(UNIX AND NOT APPLE)
+        target_link_libraries(eni_test_data_format_api PRIVATE m)
+    endif()
+    add_test(NAME eni_data_format_api_tests COMMAND eni_test_data_format_api)
+    set_tests_properties(eni_data_format_api_tests PROPERTIES LABELS "unit")
+    eni_add_memcheck_target(eni_test_data_format_api)
+endif()
+
 # --- test_policy: Policy engine ---
 add_executable(eni_test_policy test_policy.c)
 target_link_libraries(eni_test_policy PRIVATE eni_common)
