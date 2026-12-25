@@ -185,6 +185,329 @@ static void test_blink_still_flagged(void)
     PASS("blink_still_flagged");
 }
 
+/* One channel, window 32, with a fixed threshold (adaptive_rate 0) so a
+ * detector can be isolated. Thresholds of 0 disable blink/EMG. */
+static void config_fixed(eni_artifact_config_t *cfg, float thresh,
+                         float blink, float emg)
+{
+    config_one_channel(cfg, 32);
+    cfg->global_threshold = thresh;
+    cfg->adaptive_rate = 0.0f;
+    cfg->channels[0].blink_threshold = blink;
+    cfg->channels[0].emg_threshold = emg;
+}
+
+/* Feed n copies of value to channel 0, then one sample; returns its flags. */
+static int settle_then(eni_artifact_engine_t *eng, float value, uint32_t n,
+                       float *sample, eni_artifact_flag_t *f)
+{
+    for (uint32_t i = 0; i < n; i++) {
+        float x = value;
+        if (eni_artifact_process(eng, &x, 1, NULL) != 0) return -1;
+    }
+    *f = ENI_ARTIFACT_NONE;
+    return eni_artifact_process(eng, sample, 1, f);
+}
+
+static void test_init_rejects_invalid_config(void)
+{
+    eni_artifact_config_t cfg;
+    eni_artifact_engine_t eng;
+    memset(&eng, 0, sizeof(eng));
+    config_one_channel(&cfg, 32);
+
+    CHECK(eni_artifact_init(NULL, &cfg) == -1);
+    CHECK(eni_artifact_init(&eng, NULL) == -1);
+
+    cfg.num_channels = 0;
+    CHECK(eni_artifact_init(&eng, &cfg) == -2);
+    cfg.num_channels = ENI_ARTIFACT_MAX_CHANNELS + 1;
+    CHECK(eni_artifact_init(&eng, &cfg) == -2);
+    cfg.num_channels = 1;
+    cfg.window_size = 0;
+    CHECK(eni_artifact_init(&eng, &cfg) == -2);
+    cfg.window_size = ENI_ARTIFACT_WINDOW_SIZE + 1;
+    CHECK(eni_artifact_init(&eng, &cfg) == -2);
+    CHECK(!eng.initialised);
+
+    /* Both maxima are accepted */
+    cfg.num_channels = ENI_ARTIFACT_MAX_CHANNELS;
+    cfg.window_size = ENI_ARTIFACT_WINDOW_SIZE;
+    CHECK(eni_artifact_init(&eng, &cfg) == 0);
+    CHECK(eng.initialised);
+    PASS("init_rejects_invalid_config");
+}
+
+static void test_uninitialised_engine_refused(void)
+{
+    eni_artifact_engine_t eng;
+    memset(&eng, 0, sizeof(eng));
+    float x = 1.0f;
+
+    CHECK(eni_artifact_process(NULL, &x, 1, NULL) == -1);
+    CHECK(eni_artifact_process(&eng, NULL, 1, NULL) == -1);
+    CHECK(eni_artifact_process(&eng, &x, 1, NULL) == -3);
+    CHECK(eni_artifact_reset(NULL) == -1);
+    CHECK(eni_artifact_reset(&eng) == -3);
+    CHECK(!eni_artifact_detect_blink(NULL, 0));
+    CHECK(!eni_artifact_detect_blink(&eng, 0));
+    CHECK(!eni_artifact_detect_emg(NULL, 0));
+    CHECK(!eni_artifact_detect_emg(&eng, 0));
+    CHECK(x == 1.0f);
+    PASS("uninitialised_engine_refused");
+}
+
+/* Each detector in isolation, on 64 samples of 100 then a step to 300.
+ * After the step the window mean is 100 + 200/32 = 106.25, so
+ * |sample - mean| = 193.75. */
+static void test_detectors_in_isolation(void)
+{
+    eni_artifact_config_t cfg;
+    eni_artifact_engine_t eng;
+    eni_artifact_flag_t f;
+    float x;
+
+    /* Blink only: threshold far above the signal, EMG off */
+    config_fixed(&cfg, 1e6f, 30.0f, 0.0f);
+    CHECK(eni_artifact_init(&eng, &cfg) == 0);
+    x = 300.0f;
+    CHECK(settle_then(&eng, 100.0f, 64, &x, &f) == 0);
+    CHECK(f == ENI_ARTIFACT_BLINK);
+
+    /* EMG only: a sudden step on a flat signal is many std devs out */
+    config_fixed(&cfg, 1e6f, 0.0f, 30.0f);
+    CHECK(eni_artifact_init(&eng, &cfg) == 0);
+    x = 300.0f;
+    CHECK(settle_then(&eng, 100.0f, 64, &x, &f) == 0);
+    CHECK(f == ENI_ARTIFACT_EMG);
+
+    /* Motion only, from the per-channel threshold (160) rather than the
+     * global one (1e6): 193.75 > 160, but |300| <= 2 * 160 */
+    config_fixed(&cfg, 1e6f, 0.0f, 0.0f);
+    cfg.channels[0].threshold = 160.0f;
+    CHECK(eni_artifact_init(&eng, &cfg) == 0);
+    CHECK(eng.state[0].adaptive_thresh == 160.0f);
+    x = 300.0f;
+    CHECK(settle_then(&eng, 100.0f, 64, &x, &f) == 0);
+    CHECK(f == ENI_ARTIFACT_MOTION);
+
+    /* Saturation only: a flat 100 against a threshold of 40 is beyond
+     * 2 * 40 in magnitude while never deviating from its mean */
+    config_fixed(&cfg, 40.0f, 0.0f, 0.0f);
+    CHECK(eni_artifact_init(&eng, &cfg) == 0);
+    x = 100.0f;
+    CHECK(settle_then(&eng, 100.0f, 8, &x, &f) == 0);
+    CHECK(f == ENI_ARTIFACT_SAT);
+
+    /* Blink and EMG thresholds above the deviation: nothing flagged */
+    config_fixed(&cfg, 1e6f, 250.0f, 250.0f);
+    CHECK(eni_artifact_init(&eng, &cfg) == 0);
+    x = 300.0f;
+    CHECK(settle_then(&eng, 100.0f, 64, &x, &f) == 0);
+    CHECK(f == ENI_ARTIFACT_NONE);
+    CHECK(x == 300.0f);
+    CHECK(eng.state[0].artifact_count == 0);
+    PASS("detectors_in_isolation");
+}
+
+/* The correction blends the sample toward its two predecessors by
+ * interp_ratio, clamped to [0, 1]; 0 means the default 0.8. */
+static void test_interp_ratio(void)
+{
+    const struct { float ratio; float want; } cases[] = {
+        { 0.25f, 250.0f },  /* 300 + 0.25 * (100 - 300) */
+        { 1.0f,  100.0f },
+        { 2.0f,  100.0f },  /* clamped to 1 */
+        { 0.0f,  140.0f },  /* default 0.8 */
+    };
+    for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); i++) {
+        eni_artifact_config_t cfg;
+        eni_artifact_engine_t eng;
+        eni_artifact_flag_t f;
+        config_fixed(&cfg, 1e6f, 30.0f, 0.0f);
+        cfg.channels[0].interp_ratio = cases[i].ratio;
+        CHECK(eni_artifact_init(&eng, &cfg) == 0);
+        float x = 300.0f;
+        CHECK(settle_then(&eng, 100.0f, 64, &x, &f) == 0);
+        CHECK(f == ENI_ARTIFACT_BLINK);
+        if (!(fabsf(x - cases[i].want) <= 0.01f)) {
+            printf("ratio %.2f: corrected %f, want %f\n",
+                   (double)cases[i].ratio, (double)x, (double)cases[i].want);
+            CHECK(0);
+        }
+        CHECK(eng.state[0].artifact_count == 1);
+    }
+    PASS("interp_ratio");
+}
+
+/* Fewer than 3 samples in the window: no neighbours to interpolate from,
+ * so a flagged sample is replaced by the window mean. */
+static void test_early_artifact_uses_mean(void)
+{
+    eni_artifact_config_t cfg;
+    eni_artifact_engine_t eng;
+    config_fixed(&cfg, 1e6f, 30.0f, 0.0f);
+    CHECK(eni_artifact_init(&eng, &cfg) == 0);
+
+    float x = 300.0f;
+    eni_artifact_flag_t f = ENI_ARTIFACT_NONE;
+    CHECK(eni_artifact_process(&eng, &x, 1, &f) == 0);
+    CHECK(f == ENI_ARTIFACT_NONE);  /* first sample is its own mean */
+    x = 0.0f;
+    CHECK(eni_artifact_process(&eng, &x, 1, &f) == 0);
+    CHECK(f == ENI_ARTIFACT_BLINK);  /* |0 - 150| > 30 */
+    CHECK(fabsf(x - 150.0f) <= 1e-3f);
+    PASS("early_artifact_uses_mean");
+}
+
+/* Channels beyond the configured count are not read or written, and a
+ * disabled channel passes through unflagged and uncorrected. */
+static void test_channel_count_and_disabled_channel(void)
+{
+    eni_artifact_config_t cfg;
+    eni_artifact_engine_t eng;
+    config_fixed(&cfg, 1e6f, 30.0f, 0.0f);
+    cfg.num_channels = 2;
+    cfg.channels[1] = cfg.channels[0];
+    cfg.channels[0].enabled = false;
+    CHECK(eni_artifact_init(&eng, &cfg) == 0);
+
+    const eni_artifact_flag_t sentinel = (eni_artifact_flag_t)0x40;
+    for (uint32_t i = 0; i < 64; i++) {
+        float s[4] = { 100.0f, 100.0f, 7.0f, 8.0f };
+        CHECK(eni_artifact_process(&eng, s, 4, NULL) == 0);
+    }
+    float s[4] = { 300.0f, 300.0f, 7.0f, 8.0f };
+    eni_artifact_flag_t f[4] = { sentinel, sentinel, sentinel, sentinel };
+    CHECK(eni_artifact_process(&eng, s, 4, f) == 0);
+
+    CHECK(f[0] == ENI_ARTIFACT_NONE && s[0] == 300.0f);   /* disabled */
+    CHECK(f[1] == ENI_ARTIFACT_BLINK && s[1] < 300.0f);   /* enabled */
+    CHECK(f[2] == sentinel && f[3] == sentinel);          /* beyond count */
+    CHECK(s[2] == 7.0f && s[3] == 8.0f);
+    CHECK(eng.state[0].artifact_count == 0 && eng.state[1].artifact_count == 1);
+    /* The disabled channel still tracks its signal */
+    CHECK(fabsf(eng.state[0].running_mean - 106.25f) <= 1e-3f);
+    CHECK(!eni_artifact_detect_blink(&eng, 0));
+    CHECK(eni_artifact_detect_blink(&eng, 1));
+
+    /* num_channels 0: nothing processed */
+    float z = 300.0f;
+    eni_artifact_flag_t fz = sentinel;
+    CHECK(eni_artifact_process(&eng, &z, 0, &fz) == 0);
+    CHECK(fz == sentinel && z == 300.0f);
+    PASS("channel_count_and_disabled_channel");
+}
+
+/* detect_blink / detect_emg report on the latest raw sample in the window. */
+static void test_detect_functions(void)
+{
+    eni_artifact_config_t cfg;
+    eni_artifact_engine_t eng;
+    eni_artifact_flag_t f;
+    config_fixed(&cfg, 1e6f, 30.0f, 30.0f);
+    CHECK(eni_artifact_init(&eng, &cfg) == 0);
+
+    /* Fewer than 3 samples: no verdict even for a large deviation */
+    float x = 0.0f;
+    CHECK(eni_artifact_process(&eng, &x, 1, NULL) == 0);
+    x = 300.0f;
+    CHECK(eni_artifact_process(&eng, &x, 1, NULL) == 0);
+    CHECK(!eni_artifact_detect_blink(&eng, 0));
+    CHECK(!eni_artifact_detect_emg(&eng, 0));
+
+    CHECK(eni_artifact_reset(&eng) == 0);
+    x = 100.0f;
+    CHECK(settle_then(&eng, 100.0f, 63, &x, &f) == 0);
+    CHECK(!eni_artifact_detect_blink(&eng, 0));
+    CHECK(!eni_artifact_detect_emg(&eng, 0));
+
+    x = 300.0f;
+    CHECK(eni_artifact_process(&eng, &x, 1, &f) == 0);
+    CHECK(f == (ENI_ARTIFACT_BLINK | ENI_ARTIFACT_EMG));
+    /* x was corrected, but the window keeps the raw sample */
+    CHECK(eni_artifact_detect_blink(&eng, 0));
+    CHECK(eni_artifact_detect_emg(&eng, 0));
+    CHECK(!eni_artifact_detect_blink(&eng, 1));  /* out of range */
+    CHECK(!eni_artifact_detect_emg(&eng, 1));
+    CHECK(!eni_artifact_detect_blink(&eng, ENI_ARTIFACT_MAX_CHANNELS));
+
+    /* Same state, detectors switched off in the configuration */
+    eng.config.channels[0].blink_threshold = 0.0f;
+    eng.config.channels[0].emg_threshold = 0.0f;
+    CHECK(!eni_artifact_detect_blink(&eng, 0));
+    CHECK(!eni_artifact_detect_emg(&eng, 0));
+    eng.config.channels[0].blink_threshold = 30.0f;
+    eng.config.channels[0].emg_threshold = 30.0f;
+    eng.config.channels[0].enabled = false;
+    CHECK(!eni_artifact_detect_blink(&eng, 0));
+    CHECK(!eni_artifact_detect_emg(&eng, 0));
+    eng.config.channels[0].enabled = true;
+
+    /* Threshold above the deviation (193.75) */
+    eng.config.channels[0].blink_threshold = 200.0f;
+    eng.config.channels[0].emg_threshold = 200.0f;
+    CHECK(!eni_artifact_detect_blink(&eng, 0));
+    CHECK(!eni_artifact_detect_emg(&eng, 0));
+    PASS("detect_functions");
+}
+
+/* EMG needs the deviation to be large relative to the recent spread, not
+ * only above emg_threshold: on a noisy signal the same step is not EMG. */
+static void test_emg_needs_ratio_to_spread(void)
+{
+    eni_artifact_config_t cfg;
+    eni_artifact_engine_t eng;
+    eni_artifact_flag_t f = ENI_ARTIFACT_NONE;
+    config_fixed(&cfg, 1e6f, 0.0f, 30.0f);
+    CHECK(eni_artifact_init(&eng, &cfg) == 0);
+
+    /* +-100 square wave around 0: spread ~100 */
+    for (uint32_t i = 0; i < 512; i++) {
+        float x = (i & 1) ? 100.0f : -100.0f;
+        CHECK(eni_artifact_process(&eng, &x, 1, NULL) == 0);
+    }
+    float x = 150.0f;  /* well above emg_threshold, but < 4 spreads */
+    CHECK(eni_artifact_process(&eng, &x, 1, &f) == 0);
+    CHECK(f == ENI_ARTIFACT_NONE);
+    CHECK(!eni_artifact_detect_emg(&eng, 0));
+    PASS("emg_needs_ratio_to_spread");
+}
+
+static void test_reset_keeps_config(void)
+{
+    eni_artifact_config_t cfg;
+    eni_artifact_engine_t eng;
+    eni_artifact_flag_t f;
+    config_one_channel(&cfg, 32);
+    cfg.num_channels = 2;
+    cfg.channels[1] = cfg.channels[0];
+    cfg.channels[1].threshold = 75.0f;   /* channel 0 uses global 50 */
+    CHECK(eni_artifact_init(&eng, &cfg) == 0);
+
+    float x = 300.0f;
+    CHECK(settle_then(&eng, 100.0f, 64, &x, &f) == 0);
+    CHECK(f != ENI_ARTIFACT_NONE);
+    CHECK(eng.state[0].artifact_count > 0);
+
+    CHECK(eni_artifact_reset(&eng) == 0);
+    for (uint32_t ch = 0; ch < 2; ch++) {
+        const eni_artifact_chan_state_t *st = &eng.state[ch];
+        CHECK(st->count == 0 && st->head == 0 && st->artifact_count == 0);
+        CHECK(st->running_mean == 0.0f && st->running_var == 0.0f);
+    }
+    CHECK(eng.state[0].adaptive_thresh == 50.0f);
+    CHECK(eng.state[1].adaptive_thresh == 75.0f);
+    CHECK(!eni_artifact_detect_blink(&eng, 0));
+    CHECK(eng.config.num_channels == 2 && eng.config.window_size == 32);
+
+    /* Starts over as if new: the first sample is its own mean */
+    x = -20.0f;
+    CHECK(eni_artifact_process(&eng, &x, 1, &f) == 0);
+    CHECK(eng.state[0].running_mean == -20.0f);
+    PASS("reset_keeps_config");
+}
+
 int main(void)
 {
     printf("=== artifact removal tests ===\n");
@@ -192,6 +515,15 @@ int main(void)
     test_random_input_mean_many_seeds();
     test_dc_offset_not_flagged();
     test_blink_still_flagged();
+    test_init_rejects_invalid_config();
+    test_uninitialised_engine_refused();
+    test_detectors_in_isolation();
+    test_interp_ratio();
+    test_early_artifact_uses_mean();
+    test_channel_count_and_disabled_channel();
+    test_detect_functions();
+    test_emg_needs_ratio_to_spread();
+    test_reset_keeps_config();
     printf("=== %d passed, %d failed ===\n", passed, failed);
     return failed == 0 ? 0 : 1;
 }
