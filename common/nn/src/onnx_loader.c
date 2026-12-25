@@ -201,12 +201,12 @@ static eni_onnx_status_t parse_tensor(pb_reader_t *r,
             const uint8_t *data;
             uint32_t len;
             if (pb_read_bytes(r, &data, &len)) {
-                if (*raw_used + len <= raw_max) {
-                    memcpy(raw_buf + *raw_used, data, len);
-                    tensor->data_offset = *raw_used;
-                    tensor->data_size   = len;
-                    *raw_used += len;
-                }
+                /* Data that does not fit is an error, not an empty tensor. */
+                if (len > raw_max - *raw_used) return ENI_ONNX_ERR_TENSOR_SIZE;
+                memcpy(raw_buf + *raw_used, data, len);
+                tensor->data_offset = *raw_used;
+                tensor->data_size   = len;
+                *raw_used += len;
             }
             break;
         }
@@ -250,11 +250,12 @@ static eni_onnx_status_t parse_graph(pb_reader_t *r, eni_onnx_model_t *model)
             if (model->num_tensors >= ENI_ONNX_MAX_LAYERS * 2) break;
 
             pb_reader_t sub = {sub_data, 0, sub_len};
-            parse_tensor(&sub,
+            eni_onnx_status_t st = parse_tensor(&sub,
                          &model->tensors[model->num_tensors],
                          model->raw_data,
                          &model->raw_data_used,
                          ENI_ONNX_MAX_TENSOR_SIZE);
+            if (st != ENI_ONNX_OK) return st;
             model->num_tensors++;
             break;
         }
