@@ -16,7 +16,12 @@ eni_status_t eni_min_feedback_init(eni_min_feedback_t *fb,
     }
     eni_status_t st = eni_feedback_controller_init(&fb->ctrl, &fb->stimulator,
                                                     max_amp, max_dur_ms);
-    if (st != ENI_OK) return st;
+    if (st != ENI_OK) {
+        /* Undo the stimulator init above: on failure the caller has no
+         * initialised handle to shut it down with. */
+        if (stim_ops->shutdown) stim_ops->shutdown(&fb->stimulator);
+        return st;
+    }
     fb->initialized = true;
     return ENI_OK;
 }
