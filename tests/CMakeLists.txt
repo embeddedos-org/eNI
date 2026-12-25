@@ -79,6 +79,13 @@ add_test(NAME eni_normalizer_tests COMMAND eni_test_normalizer)
 set_tests_properties(eni_normalizer_tests PROPERTIES LABELS "unit")
 eni_add_memcheck_target(eni_test_normalizer)
 
+# --- test_fw_service: Framework service lifecycle and tick pipeline ---
+add_executable(eni_test_fw_service test_fw_service.c)
+target_link_libraries(eni_test_fw_service PRIVATE eni_common eni_framework)
+add_test(NAME eni_fw_service_tests COMMAND eni_test_fw_service)
+set_tests_properties(eni_fw_service_tests PROPERTIES LABELS "unit")
+eni_add_memcheck_target(eni_test_fw_service)
+
 # --- BCI Feature Tests ---
 
 # test_event_feedback: Feedback event types
