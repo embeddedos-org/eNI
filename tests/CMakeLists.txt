@@ -313,6 +313,18 @@ target_link_libraries(eni_test_recovery PRIVATE eni_common eni_platform)
 add_test(NAME eni_recovery_tests COMMAND eni_test_recovery)
 set_tests_properties(eni_recovery_tests PROPERTIES LABELS "unit")
 
+# Calibration pipeline edge-case and error-path tests
+if(ENI_BUILD_SESSION)
+    add_executable(eni_test_calibration test_calibration.c)
+    target_link_libraries(eni_test_calibration PRIVATE eni_common eni_platform)
+    if(UNIX AND NOT APPLE)
+        target_link_libraries(eni_test_calibration PRIVATE m)
+    endif()
+    add_test(NAME eni_calibration_tests COMMAND eni_test_calibration)
+    set_tests_properties(eni_calibration_tests PROPERTIES LABELS "unit")
+    eni_add_memcheck_target(eni_test_calibration)
+endif()
+
 # Thread safety tests
 add_executable(eni_test_thread_safety test_thread_safety.c)
 target_link_libraries(eni_test_thread_safety PRIVATE eni_common eni_framework eni_platform)
