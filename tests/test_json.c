@@ -120,6 +120,37 @@ static void test_parse_unicode_escape(void)
     PASS();
 }
 
+/* A string longer than ENI_JSON_MAX_STRING is cut to fit, and the cut must
+ * not split a character: 254 ASCII bytes then a raw two-byte "\xc3\xa9"
+ * leave room for only one more byte before the terminator. The \uXXXX path
+ * already keeps whole characters; raw UTF-8 used to keep the lead byte
+ * alone, leaving a string that is not valid UTF-8. */
+static void test_parse_truncates_raw_utf8_whole(void)
+{
+    TEST(json_parse_truncates_raw_utf8_whole);
+    char json[ENI_JSON_MAX_STRING + 32];
+    int n = snprintf(json, sizeof(json), "{\"s\": \"");
+    memset(json + n, 'a', ENI_JSON_MAX_STRING - 2);
+    n += ENI_JSON_MAX_STRING - 2;
+    snprintf(json + n, sizeof(json) - (size_t)n, "\xc3\xa9\"}");
+
+    eni_json_value_t root;
+    eni_status_t rc = eni_json_parse(json, &root);
+    if (rc != ENI_OK) { eni_json_free(&root); FAIL("parse failed"); return; }
+    const char *s = eni_json_get_string(&root, "s", NULL);
+    size_t len = s ? strlen(s) : 0;
+    unsigned char last = len ? (unsigned char)s[len - 1] : 0;
+    eni_json_free(&root);
+    if (len != ENI_JSON_MAX_STRING - 2 || last != 'a') {
+        char msg[96];
+        snprintf(msg, sizeof(msg), "kept %u bytes ending in 0x%02x (want %d ending in 'a')",
+                 (unsigned)len, last, ENI_JSON_MAX_STRING - 2);
+        FAIL(msg);
+        return;
+    }
+    PASS();
+}
+
 static void test_parse_bad_unicode_escape(void)
 {
     TEST(json_parse_bad_unicode_escape);
@@ -156,6 +187,7 @@ int main(void)
     test_parse_null();
     test_parse_escape();
     test_parse_unicode_escape();
+    test_parse_truncates_raw_utf8_whole();
     test_parse_bad_unicode_escape();
     test_parse_defaults();
     printf("\n%d/%d tests passed\n", tests_passed, tests_run);
