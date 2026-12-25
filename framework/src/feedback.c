@@ -142,7 +142,8 @@ eni_status_t eni_fw_feedback_evaluate(eni_fw_feedback_t *fb,
         eni_fw_feedback_rule_t *r = &fb->rules[i];
         if (!r->active) continue;
         if (strcmp(r->trigger_intent, intent_name) != 0) continue;
-        if (confidence < r->min_confidence) continue;
+        /* Written as !(>=) so that a NaN confidence matches no rule. */
+        if (!(confidence >= r->min_confidence)) continue;
         matched = r;
         break;
     }
