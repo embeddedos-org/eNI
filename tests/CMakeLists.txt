@@ -72,6 +72,13 @@ add_test(NAME eni_filter_tests COMMAND eni_test_filter)
 set_tests_properties(eni_filter_tests PROPERTIES LABELS "unit")
 eni_add_memcheck_target(eni_test_filter)
 
+# --- test_fw_observability: Framework metrics and audit log ---
+add_executable(eni_test_fw_observability test_fw_observability.c)
+target_link_libraries(eni_test_fw_observability PRIVATE eni_common eni_framework)
+add_test(NAME eni_fw_observability_tests COMMAND eni_test_fw_observability)
+set_tests_properties(eni_fw_observability_tests PROPERTIES LABELS "unit")
+eni_add_memcheck_target(eni_test_fw_observability)
+
 # --- test_normalizer: Min normalizer ---
 add_executable(eni_test_normalizer test_normalizer.c)
 target_link_libraries(eni_test_normalizer PRIVATE eni_common eni_min)
