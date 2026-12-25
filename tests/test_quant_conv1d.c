@@ -108,6 +108,31 @@ static void test_no_padding_unchanged(void)
     PASS("no_padding_unchanged");
 }
 
+/* A kernel wider than the padded input has no valid output position, so the
+ * call is refused. W_out = (W_in + 2 * padding - K) / stride + 1 used to
+ * wrap in uint32_t: W_in 2, K 3, stride 1 gave W_out 0 and success with an
+ * empty output; W_in 1, K 3, stride 2 gave W_out 2^31, and with 2 output
+ * channels C_out * W_out wrapped to 0, passed the size check and the loop
+ * wrote far past output->data. */
+static void test_kernel_wider_than_input_refused(void)
+{
+    eni_quant_params_t op = { 1.0f, 0, false };
+
+    setup(1, 2, 1, 3, 1.0f, 0, 1.0f, 0);
+    CHECK(eni_quant_conv1d(&in_t, &w_t, NULL, &out_t, 1, 0, &op) == -2,
+          "W_in 2, K 3, stride 1: not refused (size %u)", out_t.size);
+
+    setup(1, 1, 2, 3, 1.0f, 0, 1.0f, 0);
+    CHECK(eni_quant_conv1d(&in_t, &w_t, NULL, &out_t, 2, 0, &op) == -2,
+          "W_in 1, K 3, stride 2, C_out 2: not refused");
+
+    /* Padding that makes the kernel fit is still accepted. */
+    setup(1, 1, 1, 3, 1.0f, 0, 1.0f, 0);
+    CHECK(eni_quant_conv1d(&in_t, &w_t, NULL, &out_t, 1, 1, &op) == 0 && out_t.size == 1,
+          "W_in 1, K 3, padding 1: refused or size %u, want 1", out_t.size);
+    PASS("kernel_wider_than_input_refused");
+}
+
 /* xorshift32, so every run sees the same cases. */
 static uint32_t next_u32(uint32_t *s)
 {
@@ -165,6 +190,7 @@ int main(void)
     printf("=== quantised conv1d padding tests ===\n");
     test_worked_example();
     test_no_padding_unchanged();
+    test_kernel_wider_than_input_refused();
     test_random_against_reference();
     printf("=== %d passed, %d failed ===\n", passed, failed);
     return failed ? 1 : 0;
