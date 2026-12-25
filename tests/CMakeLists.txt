@@ -65,6 +65,13 @@ add_test(NAME eni_neuralink_tests COMMAND eni_test_neuralink)
 set_tests_properties(eni_neuralink_tests PROPERTIES LABELS "unit")
 eni_add_memcheck_target(eni_test_neuralink)
 
+# --- test_fw_health: Framework health monitor ---
+add_executable(eni_test_fw_health test_fw_health.c)
+target_link_libraries(eni_test_fw_health PRIVATE eni_common eni_framework)
+add_test(NAME eni_fw_health_tests COMMAND eni_test_fw_health)
+set_tests_properties(eni_fw_health_tests PROPERTIES LABELS "unit")
+eni_add_memcheck_target(eni_test_fw_health)
+
 # --- test_filter: Min filter ---
 add_executable(eni_test_filter test_filter.c)
 target_link_libraries(eni_test_filter PRIVATE eni_common eni_min)
