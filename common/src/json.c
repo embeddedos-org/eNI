@@ -331,7 +331,17 @@ eni_status_t eni_json_parse(const char *json_str, eni_json_value_t *root)
     memset(parser.error, 0, sizeof(parser.error));
     memset(root, 0, sizeof(*root));
 
-    return parse_value(&parser, root);
+    eni_status_t rc = parse_value(&parser, root);
+    if (rc != ENI_OK) return rc;
+
+    /* One value, then only whitespace: "{...}{...}" or "{...}}" is not JSON. */
+    skip_ws(&parser);
+    if (parser.pos < parser.len) {
+        snprintf(parser.error, sizeof(parser.error), "unexpected data at pos %d", parser.pos);
+        eni_json_free(root); /* the caller gets an error, not a tree */
+        return ENI_ERR_CONFIG;
+    }
+    return ENI_OK;
 }
 
 void eni_json_free(eni_json_value_t *val)
