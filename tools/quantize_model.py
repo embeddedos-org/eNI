@@ -228,8 +228,10 @@ def main(argv=None):
         })
 
     # Output validation: the quantized model must actually encode the input.
-    # A placeholder-shaped (all-zero) output is a defect — delete any partial
-    # output and fail closed.
+    # A placeholder-shaped (all-zero) output is a defect — fail closed without
+    # writing anything. Nothing has been written at this point, so there is no
+    # partial output to clean up; args.output is only created by the
+    # write_eni_model() call below.
     def _output_valid():
         for src, dst in zip(layers, quantized_layers):
             if all(w == 0 for w in dst["weights"]) and not all(w == 0 for w in src["weights"]):
@@ -249,8 +251,6 @@ def main(argv=None):
         return True
 
     if not _output_valid():
-        if os.path.exists(args.output):
-            os.remove(args.output)
         _fail("quantization produced invalid output; refusing to write it")
 
     write_eni_model(args.output, quantized_layers, quantized=True)
