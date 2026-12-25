@@ -19,7 +19,9 @@ eni_status_t eni_fw_decoder_init(eni_fw_decoder_t *dec,
     dec->ops[0] = ops;
     dec->weights[0] = 1.0f;
     dec->decoder_count = 1;
-    dec->num_classes = cfg->num_classes;
+    /* num_classes <= 0 means "the decoder's own class count" to the
+     * built-in decoders; do not let it cap smoothing at zero classes. */
+    dec->num_classes = cfg->num_classes > 0 ? cfg->num_classes : ENI_DECODE_MAX_CLASSES;
     dec->ema_alpha = 0.3f;
 
     rc = eni_mutex_init(&dec->lock);
