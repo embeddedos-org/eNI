@@ -307,6 +307,13 @@ target_link_libraries(eni_test_json PRIVATE eni_common)
 add_test(NAME eni_json_tests COMMAND eni_test_json)
 set_tests_properties(eni_json_tests PROPERTIES LABELS "unit")
 
+# Memory pool (fixed-size block allocator) tests
+add_executable(eni_test_mempool test_mempool.c)
+target_link_libraries(eni_test_mempool PRIVATE eni_common eni_platform)
+add_test(NAME eni_mempool_tests COMMAND eni_test_mempool)
+set_tests_properties(eni_mempool_tests PROPERTIES LABELS "unit")
+eni_add_memcheck_target(eni_test_mempool)
+
 # Recovery (exponential backoff) tests
 add_executable(eni_test_recovery test_recovery.c)
 target_link_libraries(eni_test_recovery PRIVATE eni_common eni_platform)
