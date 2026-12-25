@@ -366,6 +366,15 @@ target_link_libraries(eni_test_log_coverage PRIVATE eni_common)
 add_test(NAME eni_log_coverage_tests COMMAND eni_test_log_coverage)
 set_tests_properties(eni_log_coverage_tests PROPERTIES LABELS "unit")
 
+# min/src/mapper.c + min/src/tool_bridge.c: mapping, capacity, policy gating
+if(ENI_BUILD_MIN)
+    add_executable(eni_test_min_mapper test_min_mapper.c)
+    target_link_libraries(eni_test_min_mapper PRIVATE eni_common eni_min)
+    add_test(NAME eni_min_mapper_tests COMMAND eni_test_min_mapper)
+    set_tests_properties(eni_min_mapper_tests PROPERTIES LABELS "unit")
+    eni_add_memcheck_target(eni_test_min_mapper)
+endif()
+
 # event.c: eni_event_print all branches, overflow, null/long inputs
 add_executable(eni_test_event_coverage test_event_coverage.c)
 target_link_libraries(eni_test_event_coverage PRIVATE eni_common)
