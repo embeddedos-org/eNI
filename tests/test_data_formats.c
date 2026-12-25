@@ -600,6 +600,42 @@ static void test_bdf_header_full_width_fields(void)
     if (ok) PASS();
 }
 
+/* eni_bdf_create() must refuse a channel count eni_edf_create() refuses: 0
+ * writes a header with no signals, a negative count goes into the header as
+ * text, and more than ENI_DATA_MAX_CHANNELS reads past header->channels. The
+ * header sits in a buffer one channel longer than eni_data_header_t, so an
+ * unfixed create reads zeros rather than someone else's memory. */
+static void test_bdf_create_rejects_bad_channel_count(void)
+{
+    TEST(bdf_create_rejects_bad_channel_count);
+    const char *path = "eni_test_bdf_bad_channels.bdf";
+    const int counts[3] = {0, -1, ENI_DATA_MAX_CHANNELS + 1};
+    eni_data_header_t *hdr = (eni_data_header_t *)calloc(1,
+        sizeof(eni_data_header_t) + sizeof(eni_channel_info_t));
+    assert(hdr != NULL);
+    char msg[256] = "";
+
+    for (int i = 0; i < 3; i++) {
+        hdr->num_channels = counts[i];
+        eni_bdf_file_t bdf;
+        eni_status_t rc = eni_bdf_create(&bdf, path, hdr);
+        if (rc == ENI_OK) eni_bdf_finalize(&bdf);
+        FILE *fp = fopen(path, "rb");
+        bool created = fp != NULL;
+        if (fp) fclose(fp);
+        remove(path);
+        if (rc != ENI_ERR_INVALID || created) {
+            snprintf(msg, sizeof(msg), "num_channels=%d: rc=%d, file %s (want rc=%d, no file)",
+                     counts[i], (int)rc, created ? "created" : "not created",
+                     (int)ENI_ERR_INVALID);
+            break;
+        }
+    }
+    free(hdr);
+    if (msg[0]) FAIL(msg);
+    else PASS();
+}
+
 static void test_annotation_system(void)
 {
     TEST(annotation_system);
@@ -990,6 +1026,7 @@ int main(void)
     test_edf_read_annotations_complete_read_reports_no_loss();
     test_edf_read_annotations_bounds_scan_to_file();
     test_bdf_header_full_width_fields();
+    test_bdf_create_rejects_bad_channel_count();
     test_annotation_system();
     test_xdf_open_sets_sample_count();
     test_xdf_open_bounds_sample_count_to_file();
