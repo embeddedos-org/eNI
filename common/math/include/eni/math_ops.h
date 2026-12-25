@@ -182,17 +182,24 @@ static inline void eni_math_softmax(const float *input, float *output, int n) {
 
 /* ── DSP window functions ─────────────────────────────────────────── */
 
+/* The windows below are symmetric, with an (n - 1) denominator. For n == 1
+ * that is 0/0 = NaN, so a one-point window is returned as its only
+ * meaningful value, 1.0 (as NumPy and SciPy define it). */
+
 static inline void eni_math_window_hann(float *w, int n) {
+    if (n == 1) { w[0] = 1.0f; return; }
     for (int i = 0; i < n; ++i)
         w[i] = 0.5f * (1.0f - cosf(ENI_MATH_TWO_PI * (float)i / (float)(n - 1)));
 }
 
 static inline void eni_math_window_hamming(float *w, int n) {
+    if (n == 1) { w[0] = 1.0f; return; }
     for (int i = 0; i < n; ++i)
         w[i] = 0.54f - 0.46f * cosf(ENI_MATH_TWO_PI * (float)i / (float)(n - 1));
 }
 
 static inline void eni_math_window_blackman(float *w, int n) {
+    if (n == 1) { w[0] = 1.0f; return; }
     for (int i = 0; i < n; ++i) {
         float t = ENI_MATH_TWO_PI * (float)i / (float)(n - 1);
         w[i] = 0.42f - 0.5f * cosf(t) + 0.08f * cosf(2.0f * t);
