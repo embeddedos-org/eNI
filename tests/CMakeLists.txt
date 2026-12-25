@@ -87,6 +87,13 @@ target_link_libraries(eni_test_event_feedback PRIVATE eni_common)
 add_test(NAME eni_event_feedback_tests COMMAND eni_test_event_feedback)
 set_tests_properties(eni_event_feedback_tests PROPERTIES LABELS "unit")
 
+# test_fw_connectors: Framework connectors, orchestrator and provider manager
+add_executable(eni_test_fw_connectors test_fw_connectors.c)
+target_link_libraries(eni_test_fw_connectors PRIVATE eni_common eni_framework)
+add_test(NAME eni_fw_connectors_tests COMMAND eni_test_fw_connectors)
+set_tests_properties(eni_fw_connectors_tests PROPERTIES LABELS "unit")
+eni_add_memcheck_target(eni_test_fw_connectors)
+
 # test_provider_eeg: EEG non-invasive provider
 if(ENI_PROVIDER_EEG)
     add_executable(eni_test_provider_eeg test_provider_eeg.c)
