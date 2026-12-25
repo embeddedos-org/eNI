@@ -120,6 +120,36 @@ static void test_profile_load_keeps_channel_calibration(void)
     PASS();
 }
 
+/* num_channels sizes every per-channel loop over the 64-entry calibration
+ * arrays (eni_profile_save() writes channel_gains[0..num_channels-1]), so a
+ * file claiming more channels than ENI_PROFILE_MAX_CHANNELS, or fewer than
+ * zero, must be refused rather than loaded as a valid profile. */
+static void test_profile_load_rejects_bad_channel_count(void)
+{
+    TEST(profile_load_rejects_bad_channel_count);
+    const char *path = "eni_test_profile_bad_channels.json";
+    const int counts[2] = {ENI_PROFILE_MAX_CHANNELS + 36, -1};
+
+    for (int i = 0; i < 2; i++) {
+        FILE *fp = fopen(path, "w");
+        assert(fp != NULL);
+        fprintf(fp, "{\"user_id\": \"u\", \"num_channels\": %d}\n", counts[i]);
+        fclose(fp);
+
+        eni_profile_t loaded;
+        eni_status_t rc = eni_profile_load(&loaded, path);
+        remove(path);
+        if (rc == ENI_OK) {
+            char msg[160];
+            snprintf(msg, sizeof(msg), "num_channels=%d loaded: rc=%d, num_channels=%d (want an error)",
+                     counts[i], (int)rc, loaded.num_channels);
+            FAIL(msg);
+            return;
+        }
+    }
+    PASS();
+}
+
 static void test_calibration_pipeline(void)
 {
     TEST(calibration_pipeline);
@@ -223,6 +253,7 @@ int main(void)
     test_session_lifecycle();
     test_profile_save_load();
     test_profile_load_keeps_channel_calibration();
+    test_profile_load_rejects_bad_channel_count();
     test_calibration_pipeline();
     test_calibration_baseline_with_offset();
     test_transfer_learning();
