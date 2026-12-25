@@ -44,6 +44,17 @@ add_test(NAME eni_provider_tests COMMAND eni_test_providers)
 set_tests_properties(eni_provider_tests PROPERTIES LABELS "unit")
 eni_add_memcheck_target(eni_test_providers)
 
+# test_provider_generic: generic TCP provider against a loopback peer
+if(ENI_PROVIDER_GENERIC AND NOT CMAKE_SYSTEM_NAME STREQUAL "Generic")
+    add_executable(eni_test_provider_generic test_provider_generic.c)
+    target_link_libraries(eni_test_provider_generic PRIVATE eni_common eni_providers)
+    if(WIN32)
+        target_link_libraries(eni_test_provider_generic PRIVATE ws2_32)
+    endif()
+    add_test(NAME eni_provider_generic_tests COMMAND eni_test_provider_generic)
+    set_tests_properties(eni_provider_generic_tests PROPERTIES LABELS "unit")
+endif()
+
 # --- test_event: Event system ---
 add_executable(eni_test_event test_event.c)
 target_link_libraries(eni_test_event PRIVATE eni_common)
