@@ -323,6 +323,18 @@ endif()
 add_test(NAME eni_thread_safety_tests COMMAND eni_test_thread_safety)
 set_tests_properties(eni_thread_safety_tests PROPERTIES LABELS "unit")
 
+# EDF+ reader/writer tests
+if(ENI_BUILD_DATA_FORMATS)
+    add_executable(eni_test_edf test_edf.c)
+    target_link_libraries(eni_test_edf PRIVATE eni_common eni_platform)
+    if(UNIX AND NOT APPLE)
+        target_link_libraries(eni_test_edf PRIVATE m)
+    endif()
+    add_test(NAME eni_edf_tests COMMAND eni_test_edf)
+    set_tests_properties(eni_edf_tests PROPERTIES LABELS "unit")
+    eni_add_memcheck_target(eni_test_edf)
+endif()
+
 # Data format tests (EDF+, BDF+, XDF, annotations)
 if(ENI_BUILD_DATA_FORMATS)
     add_executable(eni_test_data_formats test_data_formats.c)
