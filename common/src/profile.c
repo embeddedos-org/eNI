@@ -18,6 +18,20 @@ eni_status_t eni_profile_init(eni_profile_t *profile, const char *user_id)
     return ENI_OK;
 }
 
+/* Write a JSON-escaped string (with surrounding quotes) to fp. */
+static void write_json_string(FILE *fp, const char *s)
+{
+    fputc('"', fp);
+    for (; *s; s++) {
+        unsigned char c = (unsigned char)*s;
+        if (c == '"')       { fputs("\\\"", fp); }
+        else if (c == '\\') { fputs("\\\\", fp); }
+        else if (c < 0x20)  { fprintf(fp, "\\u%04x", c); }
+        else                { fputc(c, fp); }
+    }
+    fputc('"', fp);
+}
+
 eni_status_t eni_profile_save(const eni_profile_t *profile, const char *path)
 {
     if (!profile || !path || !profile->valid) return ENI_ERR_INVALID;
@@ -26,11 +40,11 @@ eni_status_t eni_profile_save(const eni_profile_t *profile, const char *path)
     if (!fp) return ENI_ERR_IO;
 
     fprintf(fp, "{\n");
-    fprintf(fp, "  \"user_id\": \"%s\",\n", profile->user_id);
-    fprintf(fp, "  \"name\": \"%s\",\n", profile->name);
-    fprintf(fp, "  \"device_id\": \"%s\",\n", profile->device_id);
+    fprintf(fp, "  \"user_id\": "); write_json_string(fp, profile->user_id); fprintf(fp, ",\n");
+    fprintf(fp, "  \"name\": "); write_json_string(fp, profile->name); fprintf(fp, ",\n");
+    fprintf(fp, "  \"device_id\": "); write_json_string(fp, profile->device_id); fprintf(fp, ",\n");
     fprintf(fp, "  \"num_channels\": %d,\n", profile->num_channels);
-    fprintf(fp, "  \"decoder_model\": \"%s\",\n", profile->decoder_model);
+    fprintf(fp, "  \"decoder_model\": "); write_json_string(fp, profile->decoder_model); fprintf(fp, ",\n");
     fprintf(fp, "  \"num_classes\": %d,\n", profile->num_classes);
     fprintf(fp, "  \"confidence_threshold\": %.4f,\n", profile->confidence_threshold);
     fprintf(fp, "  \"total_sessions\": %u,\n", profile->total_sessions);

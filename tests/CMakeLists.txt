@@ -339,6 +339,12 @@ if(ENI_BUILD_DATA_FORMATS)
     set_tests_properties(eni_player_tests PROPERTIES LABELS "unit")
 endif()
 
+# Profile escape roundtrip
+add_executable(eni_test_profile_escape test_profile_escape.c)
+target_link_libraries(eni_test_profile_escape PRIVATE eni_common)
+add_test(NAME eni_profile_escape_tests COMMAND eni_test_profile_escape)
+set_tests_properties(eni_profile_escape_tests PROPERTIES LABELS "unit")
+
 # Session, calibration, profile tests
 if(ENI_BUILD_SESSION)
     add_executable(eni_test_session_calibration test_session_calibration.c)
