@@ -89,7 +89,7 @@ int eni_neuralink_read_packet(eni_nl_packet_t *pkt) {
     if (pkt->channel_count > ENI_NEURALINK_PACKET_SIZE)
         pkt->channel_count = ENI_NEURALINK_PACKET_SIZE;
     pkt->sample_index = (uint32_t)(g_nl.packet_idx & 0xFFFFFFFF);
-    pkt->timestamp_us = g_nl.packet_idx * (1000000ULL / g_nl.cfg.sample_rate);
+    pkt->timestamp_us = g_nl.packet_idx * 1000000ULL / g_nl.cfg.sample_rate;
     pkt->signal_quality = 0.95f;
 
     /* Generate simulated neural data (realistic spike patterns) */
@@ -128,7 +128,10 @@ int eni_neuralink_calibrate(uint32_t duration_ms) {
     g_nl.state = ENI_NL_STATE_CALIBRATING;
     uint32_t samples = (g_nl.cfg.sample_rate * duration_ms) / 1000;
     if (samples == 0) samples = 100;
-    /* Collect baseline — average over calibration period */
+    /* Collect baseline — average over calibration period. Collect the raw
+     * signal: read_packet() subtracts the baseline while calibrated is set,
+     * which here is the partial sum being built. */
+    g_nl.calibrated = 0;
     memset(g_nl.calibration_baseline, 0, sizeof(g_nl.calibration_baseline));
     for (uint32_t s = 0; s < samples; s++) {
         eni_nl_packet_t pkt;
@@ -206,7 +209,8 @@ static eni_status_t nl_prov_poll(eni_provider_t *prov, eni_event_t *ev) {
     ev->type = ENI_EVENT_RAW;
     ev->timestamp.sec = pkt.timestamp_us / 1000000;
     ev->timestamp.nsec = (uint32_t)((pkt.timestamp_us % 1000000) * 1000);
-    return ENI_OK;
+    return eni_event_set_raw(ev, (const uint8_t *)pkt.channel_data,
+                             pkt.channel_count * sizeof(float));
 }
 static eni_status_t nl_prov_start(eni_provider_t *prov) { (void)prov; return ENI_OK; }
 static eni_status_t nl_prov_stop(eni_provider_t *prov) { (void)prov; return ENI_OK; }
