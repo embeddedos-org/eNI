@@ -21,9 +21,10 @@ eni_status_t eni_min_normalizer_process(eni_min_normalizer_t *norm,
 
     memcpy(normalized, raw, sizeof(*normalized));
 
-    /* Clamp confidence to [0.0, 1.0] */
+    /* Clamp confidence to [0.0, 1.0]. Written as !(>=) so that NaN, which
+     * fails every comparison, clamps to 0 instead of passing through. */
     if (normalized->type == ENI_EVENT_INTENT) {
-        if (normalized->payload.intent.confidence < 0.0f)
+        if (!(normalized->payload.intent.confidence >= 0.0f))
             normalized->payload.intent.confidence = 0.0f;
         if (normalized->payload.intent.confidence > 1.0f)
             normalized->payload.intent.confidence = 1.0f;
@@ -33,7 +34,7 @@ eni_status_t eni_min_normalizer_process(eni_min_normalizer_t *norm,
     if (normalized->type == ENI_EVENT_FEATURES) {
         for (int i = 0; i < normalized->payload.features.count; i++) {
             float *v = &normalized->payload.features.features[i].value;
-            if (*v < 0.0f) *v = 0.0f;
+            if (!(*v >= 0.0f)) *v = 0.0f; /* also NaN */
             if (*v > 1.0f) *v = 1.0f;
         }
     }

@@ -156,6 +156,36 @@ static void test_normalizer_passthrough(void)
     PASS();
 }
 
+static void test_normalizer_clamps_nan(void)
+{
+    TEST(normalizer_clamps_nan);
+    eni_min_normalizer_t norm;
+    eni_min_normalizer_init(&norm, ENI_MODE_INTENT);
+
+    eni_event_t raw, normalized;
+    memset(&raw, 0, sizeof(raw));
+    raw.type = ENI_EVENT_INTENT;
+    raw.payload.intent.confidence = NAN;
+    if (eni_min_normalizer_process(&norm, &raw, &normalized) != ENI_OK) { FAIL("intent process failed"); return; }
+    if (!(normalized.payload.intent.confidence == 0.0f)) {
+        printf("confidence %f ", (double)normalized.payload.intent.confidence);
+        FAIL("NaN confidence not clamped to 0"); return;
+    }
+
+    memset(&raw, 0, sizeof(raw));
+    raw.type = ENI_EVENT_FEATURES;
+    raw.payload.features.count = 2;
+    raw.payload.features.features[0].value = NAN;
+    raw.payload.features.features[1].value = 0.5f;
+    if (eni_min_normalizer_process(&norm, &raw, &normalized) != ENI_OK) { FAIL("features process failed"); return; }
+    if (!(normalized.payload.features.features[0].value == 0.0f)) {
+        printf("feature %f ", (double)normalized.payload.features.features[0].value);
+        FAIL("NaN feature not clamped to 0"); return;
+    }
+    if (normalized.payload.features.features[1].value != 0.5f) { FAIL("in-range feature changed"); return; }
+    PASS();
+}
+
 /* ── Main ───────────────────────────────────────────────────── */
 
 int main(void)
@@ -169,6 +199,7 @@ int main(void)
     test_mapper_add_and_resolve();
     test_mapper_resolve_unknown();
     test_normalizer_passthrough();
+    test_normalizer_clamps_nan();
 
     printf("\nResults: %d/%d passed\n", tests_passed, tests_run);
     return (tests_passed == tests_run) ? 0 : 1;
