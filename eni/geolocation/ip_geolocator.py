@@ -18,6 +18,9 @@ class IPGeolocator:
         try:
             with urllib.request.urlopen(req, timeout=5) as response:
                 data = json.loads(response.read().decode())
+                if data.get("error"):
+                    # ipapi.co reports failures in the body: {"error": true, "reason": ...}
+                    raise ValueError(data.get("reason") or data.get("message") or "ipapi.co error")
                 return {
                     "latitude": data.get("latitude", 37.7749),
                     "longitude": data.get("longitude", -122.4194),
