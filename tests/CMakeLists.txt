@@ -274,7 +274,7 @@ endif()
 
 # Provider lifecycle tests
 add_executable(eni_test_provider_lifecycle test_provider_lifecycle.c)
-target_link_libraries(eni_test_provider_lifecycle PRIVATE eni_common eni_test_mocks)
+target_link_libraries(eni_test_provider_lifecycle PRIVATE eni_common eni_providers eni_test_mocks)
 add_test(NAME eni_provider_lifecycle_tests COMMAND eni_test_provider_lifecycle)
 set_tests_properties(eni_provider_lifecycle_tests PROPERTIES LABELS "unit")
 
