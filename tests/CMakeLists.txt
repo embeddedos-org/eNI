@@ -38,6 +38,17 @@ if(ENI_BUILD_DSP)
     set_tests_properties(eni_fw_bandpass_tests PROPERTIES LABELS "unit")
 endif()
 
+# test_fw_decoder_ensemble: framework ensemble decoder, members with different class orders
+if(ENI_BUILD_DECODER)
+    add_executable(eni_test_fw_decoder_ensemble test_fw_decoder_ensemble.c)
+    target_link_libraries(eni_test_fw_decoder_ensemble PRIVATE eni_common eni_framework)
+    if(UNIX AND NOT APPLE)
+        target_link_libraries(eni_test_fw_decoder_ensemble PRIVATE m)
+    endif()
+    add_test(NAME eni_fw_decoder_ensemble_tests COMMAND eni_test_fw_decoder_ensemble)
+    set_tests_properties(eni_fw_decoder_ensemble_tests PROPERTIES LABELS "unit")
+endif()
+
 add_executable(eni_test_providers test_providers.c)
 target_link_libraries(eni_test_providers PRIVATE eni_common eni_providers)
 add_test(NAME eni_provider_tests COMMAND eni_test_providers)
