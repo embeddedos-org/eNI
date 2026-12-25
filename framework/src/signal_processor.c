@@ -173,6 +173,11 @@ eni_status_t eni_fw_signal_processor_process(eni_fw_signal_processor_t *sp,
 
     eni_mutex_lock(&sp->lock);
 
+    eni_status_t rc = ENI_ERR_TIMEOUT; /* Not ready yet */
+
+    /* Close each epoch as soon as it fills, so samples after it in this
+     * call start the next epoch instead of being dropped by a full buffer.
+     * The result is that of the last epoch completed in this call. */
     for (int i = 0; i < num_samples; i++) {
         float s = samples[i];
 
@@ -182,11 +187,9 @@ eni_status_t eni_fw_signal_processor_process(eni_fw_signal_processor_t *sp,
         }
 
         eni_dsp_epoch_push(&sp->epochs[channel], s);
-    }
 
-    eni_status_t rc = ENI_ERR_TIMEOUT; /* Not ready yet */
+        if (!eni_dsp_epoch_ready(&sp->epochs[channel])) continue;
 
-    if (eni_dsp_epoch_ready(&sp->epochs[channel])) {
         /* Artifact detection */
         eni_dsp_artifact_t art = eni_dsp_artifact_detect(
             sp->epochs[channel].samples,
@@ -196,8 +199,8 @@ eni_status_t eni_fw_signal_processor_process(eni_fw_signal_processor_t *sp,
         if (art.severity > sp->artifact_threshold) {
             sp->artifacts_rejected++;
             eni_dsp_epoch_reset(&sp->epochs[channel]);
-            eni_mutex_unlock(&sp->lock);
-            return ENI_ERR_RUNTIME; /* Artifact rejected */
+            rc = ENI_ERR_RUNTIME; /* Artifact rejected */
+            continue;
         }
 
         rc = eni_dsp_extract_features(
