@@ -83,6 +83,8 @@ checklist requires zero-warning compiles on GCC, Clang, and MSVC, `#ifdef`
 guards for all 3 OS targets, and no hardcoded filesystem paths. `CODEOWNERS`
 requires at least one admin review on every PR.
 
+- Do not add GitHub Actions workflow files. This repository may only have the workflow files listed in governance/workflows.json in embeddedos-org/.github (ci.yml, pr-policy.yml, codeql.yml, scorecard.yml, scheduled.yml, release.yml, docs.yml). Add a job to one of those files; CI's workflow-guard job fails on any other file.
+
 ## Security
 
 See `SECURITY.md`. Report vulnerabilities to security@embeddedos.org — do NOT
