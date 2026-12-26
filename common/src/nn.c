@@ -63,8 +63,8 @@ eni_status_t eni_nn_load(eni_nn_model_t *model, const uint8_t *data, size_t len)
     memcpy(&model->output_size, data + 16, 4);
 
     if (model->layer_count > ENI_NN_MAX_LAYERS ||
-        model->input_size > ENI_NN_MAX_NEURONS ||
-        model->output_size > ENI_NN_MAX_NEURONS)
+        model->input_size < 0 || model->input_size > ENI_NN_MAX_NEURONS ||
+        model->output_size < 0 || model->output_size > ENI_NN_MAX_NEURONS)
         return ENI_ERR_INVALID;
 
     /* Layer descriptors: type(4) + activation(4) + in(4) + out(4) + kernel(4) = 20 per layer */
@@ -79,6 +79,12 @@ eni_status_t eni_nn_load(eni_nn_model_t *model, const uint8_t *data, size_t len)
         memcpy(&l->input_size, data + offset + 8, 4);
         memcpy(&l->output_size, data + offset + 12, 4);
         memcpy(&l->kernel_size, data + offset + 16, 4);
+
+        /* eni_nn_forward() computes every layer into float[ENI_NN_MAX_NEURONS]
+         * buffers, so a wider (or negative) layer would index outside them. */
+        if (l->input_size < 0 || l->input_size > ENI_NN_MAX_NEURONS ||
+            l->output_size < 0 || l->output_size > ENI_NN_MAX_NEURONS)
+            return ENI_ERR_INVALID;
 
         l->weight_offset = weight_offset;
         int num_weights = l->input_size * l->output_size;

@@ -52,6 +52,52 @@ static void test_nn_load_bad_magic(void) {
     PASS("nn_load_bad_magic");
 }
 
+/* Write a header plus one dense layer of in_sz -> out_sz, followed by
+ * all-zero weights and biases for that layer. */
+static size_t build_one_layer_model(uint8_t *buf, uint32_t in_sz, uint32_t out_sz) {
+    size_t off = 0;
+    uint32_t hdr[5] = { ENI_NN_MAGIC, 1, 1, 2, 2 };
+    memcpy(buf + off, hdr, sizeof(hdr)); off += sizeof(hdr);
+    uint32_t layer[5] = { ENI_NN_DENSE, ENI_NN_LINEAR, in_sz, out_sz, 0 };
+    memcpy(buf + off, layer, sizeof(layer)); off += sizeof(layer);
+    size_t nw = (size_t)in_sz * out_sz + out_sz;
+    memset(buf + off, 0, nw * sizeof(float)); off += nw * sizeof(float);
+    return off;
+}
+
+static void test_nn_load_rejects_oversized_layer(void) {
+    /* eni_nn_forward() computes each layer into a float[ENI_NN_MAX_NEURONS]
+     * stack buffer, so a layer wider than that must not load. */
+    static uint8_t buf[8192];
+    static eni_nn_model_t model;
+    size_t len = build_one_layer_model(buf, 2, ENI_NN_MAX_NEURONS + 72);
+    assert(eni_nn_load(&model, buf, len) == ENI_ERR_INVALID);
+
+    len = build_one_layer_model(buf, ENI_NN_MAX_NEURONS + 1, 1);
+    assert(eni_nn_load(&model, buf, len) == ENI_ERR_INVALID);
+
+    /* A layer exactly ENI_NN_MAX_NEURONS wide still loads */
+    len = build_one_layer_model(buf, 2, ENI_NN_MAX_NEURONS);
+    assert(eni_nn_load(&model, buf, len) == ENI_OK);
+    PASS("nn_load_rejects_oversized_layer");
+}
+
+static void test_nn_load_rejects_negative_sizes(void) {
+    static uint8_t buf[512];
+    static eni_nn_model_t model;
+    /* Layer input_size -1: its weight offsets go negative */
+    size_t len = build_one_layer_model(buf, 0, 2);
+    uint32_t neg = 0xFFFFFFFFu;
+    memcpy(buf + 20 + 8, &neg, 4);
+    assert(eni_nn_load(&model, buf, len) == ENI_ERR_INVALID);
+
+    /* Model input_size -1: forward would memcpy (size_t)-1 floats */
+    build_test_model(buf, &len);
+    memcpy(buf + 12, &neg, 4);
+    assert(eni_nn_load(&model, buf, len) == ENI_ERR_INVALID);
+    PASS("nn_load_rejects_negative_sizes");
+}
+
 static void test_nn_forward_identity(void) {
     uint8_t buf[512];
     size_t len;
@@ -88,6 +134,8 @@ int main(void) {
     printf("=== ENI NN Tests ===\n");
     test_nn_load();
     test_nn_load_bad_magic();
+    test_nn_load_rejects_oversized_layer();
+    test_nn_load_rejects_negative_sizes();
     test_nn_forward_identity();
     test_nn_softmax_normalization();
     printf("\n=== ALL %d TESTS PASSED ===\n", passed);
