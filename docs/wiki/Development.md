@@ -39,7 +39,8 @@ cmake --build build
 ```
 
 ```bash
-cmake -B build -DENI_PROFILE=assistive-device
+cmake -B build-min -DENI_BUILD_FRAMEWORK=OFF -DENI_BUILD_CLI=OFF
+cmake --build build-min
 ```
 
 ```bash

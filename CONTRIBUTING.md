@@ -27,10 +27,11 @@ cmake --build build
 ctest --test-dir build --output-on-failure
 ```
 
-To build a specific profile:
+There are no build profiles; components are selected with the `ENI_BUILD_*`
+options in `CMakeLists.txt`. For example, ENI-Min without the framework or CLI:
 ```bash
-cmake -B build -DENI_PROFILE=assistive-device
-cmake --build build
+cmake -B build-min -DENI_BUILD_FRAMEWORK=OFF -DENI_BUILD_CLI=OFF
+cmake --build build-min
 ```
 
 ## How to Verify Locally
@@ -43,9 +44,8 @@ cmake -B build -DENI_BUILD_TESTS=ON
 cmake --build build --config Release
 ctest --test-dir build --output-on-failure -C Release
 
-# 2. Profile builds (test at least one)
-cmake -B build-assistive -DENI_PROFILE=assistive-device && cmake --build build-assistive
-cmake -B build-industrial -DENI_PROFILE=industrial-gateway && cmake --build build-industrial
+# 2. Reduced build: ENI-Min without the framework or CLI
+cmake -B build-min -DENI_BUILD_FRAMEWORK=OFF -DENI_BUILD_CLI=OFF && cmake --build build-min
 ```
 
 ## Adding a Provider
@@ -85,7 +85,7 @@ Follow [Conventional Commits](https://www.conventionalcommits.org/):
 feat: add EEG simulator provider
 fix: trim_whitespace off-by-one in config parser
 docs: add provider integration guide
-ci: add assistive-device profile to CI matrix
+ci: add an ENI-Min-only build to the CI matrix
 chore: bump version to 0.2.0
 ```
 
