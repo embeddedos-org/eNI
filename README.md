@@ -150,7 +150,7 @@ See [docs/BUILDING.md](docs/BUILDING.md) and [TESTING.md](TESTING.md) for detail
 | `sim/` | Synthetic EEG/BCI signal generators (optional) |
 | `integrations/` | Optional `ros2`, `oni`, `eipc_streaming` |
 | `bindings/` | C++ headers and example, Java JNI, Python (ctypes data-format helpers), Rust |
-| `sdk/` | Python SDK (ctypes, expects a shared `libeni_common`; the default build produces static libraries) and Node.js SDK (TypeScript) |
+| `sdk/` | Python SDK (pure Python; `ENIProvider` generates synthetic data and does not call the C library) and Node.js SDK (TypeScript) |
 | `gui/` | React/Vite front end and a FastAPI WebSocket backend that serves simulated data |
 | `eni/`, `network/` | Pure-Python helper package and an IP-based geolocation client (`ip_geolocator.py`) |
 | `tools/` | `quantize_model.py` (model quantization script) |
