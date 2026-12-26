@@ -52,7 +52,9 @@ eni_status_t eni_feedback_controller_evaluate(eni_feedback_controller_t *ctrl,
         eni_feedback_rule_t *rule = &ctrl->rules[i];
         if (!rule->active) continue;
         if (strcmp(rule->trigger_intent, intent_name) != 0) continue;
-        if (confidence < rule->min_confidence) continue;
+        /* Written as !(a >= min) so that a NaN confidence (or a NaN
+         * min_confidence) skips the rule instead of passing the gate. */
+        if (!(confidence >= rule->min_confidence)) continue;
 
         /* Safety check */
         eni_status_t st = eni_stim_safety_check(&ctrl->safety, &rule->response,

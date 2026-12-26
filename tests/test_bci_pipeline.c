@@ -105,6 +105,39 @@ static void test_decoder_to_feedback(void) {
     PASS("decoder_to_feedback");
 }
 
+static void test_feedback_nan_confidence_not_triggered(void) {
+    /* A NaN confidence is not >= any min_confidence, so it must not
+     * pass the rule's confidence gate and drive the stimulator. */
+    eni_stimulator_t stim;
+    memset(&stim, 0, sizeof(stim));
+    stim.ops = &eni_stimulator_sim_ops;
+    eni_stimulator_sim_ops.init(&stim, NULL);
+
+    eni_feedback_controller_t ctrl;
+    eni_feedback_controller_init(&ctrl, &stim, 1.5f, 60000);
+
+    eni_stim_params_t response = {0};
+    response.type = ENI_STIM_HAPTIC;
+    response.amplitude = 0.5f;
+    response.duration_ms = 200;
+    response.frequency_hz = 50.0f;
+    eni_feedback_controller_add_rule(&ctrl, "motor_execute", 0.9f, &response);
+
+    eni_event_t intent_ev;
+    memset(&intent_ev, 0, sizeof(intent_ev));
+    intent_ev.type = ENI_EVENT_INTENT;
+    strncpy(intent_ev.payload.intent.name, "motor_execute", ENI_EVENT_INTENT_MAX - 1);
+    intent_ev.payload.intent.confidence = NAN;
+
+    eni_event_t feedback_ev;
+    memset(&feedback_ev, 0, sizeof(feedback_ev));
+    assert(eni_feedback_controller_evaluate(&ctrl, &intent_ev, &feedback_ev, 10000) == ENI_ERR_NOT_FOUND);
+    assert(ctrl.safety.total_count == 0);
+
+    eni_feedback_controller_shutdown(&ctrl);
+    PASS("feedback_nan_confidence_not_triggered");
+}
+
 static void test_full_pipeline(void) {
     /* 1. EEG Provider → read data */
     eni_eeg_config_t eeg_cfg = {0};
@@ -176,6 +209,7 @@ int main(void) {
     test_eeg_to_dsp();
     test_dsp_to_decoder();
     test_decoder_to_feedback();
+    test_feedback_nan_confidence_not_triggered();
     test_full_pipeline();
     printf("\n=== ALL %d TESTS PASSED ===\n", passed);
     return 0;
