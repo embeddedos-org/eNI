@@ -418,6 +418,16 @@ if(ENI_BUILD_SESSION)
     set_tests_properties(eni_mini_session_tests PROPERTIES LABELS "unit")
 endif()
 
+# test_device_manager: scanning again keeps a connected device
+add_executable(eni_test_device_manager test_device_manager.c)
+target_link_libraries(eni_test_device_manager PRIVATE eni_common eni_platform)
+if(UNIX)
+    find_package(Threads REQUIRED)
+    target_link_libraries(eni_test_device_manager PRIVATE Threads::Threads)
+endif()
+add_test(NAME eni_device_manager_tests COMMAND eni_test_device_manager)
+set_tests_properties(eni_device_manager_tests PROPERTIES LABELS "unit")
+
 # ============================================================
 # Stress Tests: Concurrency & Multi-Device
 # ============================================================
