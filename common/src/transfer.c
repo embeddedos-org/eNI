@@ -5,6 +5,9 @@
 #include <string.h>
 #include <math.h>
 
+/* Smallest standard deviation; a feature that does not vary gets this value. */
+#define ENI_TRANSFER_MIN_STD 1e-8f
+
 eni_status_t eni_transfer_init(eni_transfer_t *xfer, int num_features)
 {
     if (!xfer || num_features <= 0 || num_features > ENI_TRANSFER_MAX_FEATURES)
@@ -40,8 +43,13 @@ static void compute_stats(const float *features, int num_samples, int num_featur
         }
     }
     for (int f = 0; f < num_features; f++) {
-        std[f] = sqrtf(std[f] / (float)num_samples);
-        if (std[f] < 1e-8f) std[f] = 1e-8f;
+        /* Rounding in the mean can give equal samples a small deviation */
+        bool flat = true;
+        for (int s = 1; s < num_samples && flat; s++)
+            flat = features[s * num_features + f] == features[f];
+
+        std[f] = flat ? 0.0f : sqrtf(std[f] / (float)num_samples);
+        if (std[f] < ENI_TRANSFER_MIN_STD) std[f] = ENI_TRANSFER_MIN_STD;
     }
 
     /* Compute covariance */
@@ -85,10 +93,13 @@ eni_status_t eni_transfer_compute_alignment(eni_transfer_t *xfer)
 
     /* Simple alignment: scale by target_std / source_std (diagonal transform)
      * This is a simplified version of covariance alignment.
-     * Full Euclidean alignment would require matrix square root. */
+     * Full Euclidean alignment would require matrix square root.
+     * A feature that did not vary in the source has no scale to compare, so
+     * keep it as it is: the ratio would multiply later changes by up to 1e8. */
     memset(xfer->transform, 0, sizeof(float) * (size_t)(n * n));
     for (int i = 0; i < n; i++) {
-        xfer->transform[i * n + i] = xfer->tgt_std[i] / xfer->src_std[i];
+        bool flat = xfer->src_std[i] == ENI_TRANSFER_MIN_STD;
+        xfer->transform[i * n + i] = flat ? 1.0f : xfer->tgt_std[i] / xfer->src_std[i];
     }
 
     xfer->fitted = true;
