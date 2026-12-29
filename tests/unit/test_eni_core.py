@@ -93,9 +93,16 @@ class TestNNModel(unittest.TestCase):
         with self.assertRaises(ENIError):
             m.predict([0.1])
 
+    def test_load_of_a_missing_file_is_refused(self):
+        m = NNModel()
+        with self.assertRaisesRegex(ENIError, "Model file not found"):
+            m.load("no/such/model.bin")
+        with self.assertRaises(ENIError):
+            m.predict([0.1])
+
     def test_predict_after_load(self):
         m = NNModel()
-        m.load("model.bin")
+        m.load(__file__)  # any existing file: load() does not read it
         r = m.predict([0.2, 0.4])
         self.assertEqual(r["intent"], "idle")
         self.assertGreaterEqual(r["confidence"], 0.0)
@@ -103,13 +110,13 @@ class TestNNModel(unittest.TestCase):
 
     def test_predict_confidence_clamped(self):
         m = NNModel()
-        m.load("model.bin")
+        m.load(__file__)  # any existing file: load() does not read it
         r = m.predict([100.0, 100.0])
         self.assertLessEqual(r["confidence"], 1.0)
 
     def test_predict_empty_features(self):
         m = NNModel()
-        m.load("model.bin")
+        m.load(__file__)  # any existing file: load() does not read it
         r = m.predict([])
         self.assertEqual(r["confidence"], 0.0)
 

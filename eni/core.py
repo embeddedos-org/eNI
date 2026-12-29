@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import os
+
 
 class ENIError(Exception):
     """Base exception for eNI errors."""
@@ -58,6 +60,8 @@ class NNModel:
         self._weights: list[float] = []
 
     def load(self, path: str) -> None:
+        if not os.path.isfile(path):
+            raise ENIError(f"Model file not found: {path}")
         self._loaded = True
 
     def predict(self, features: list[float]) -> dict:
