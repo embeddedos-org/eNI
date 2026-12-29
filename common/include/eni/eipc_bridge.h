@@ -31,6 +31,8 @@ eni_status_t eni_eipc_bridge_connect(eni_eipc_bridge_t *bridge,
                                       const char *service_id);
 eni_status_t eni_eipc_bridge_send_intent(eni_eipc_bridge_t *bridge,
                                           const char *intent, float confidence);
+/* Returns ENI_ERR_OVERFLOW, and sends nothing, for more than EIPC_MAX_ARGS
+ * arguments or a key or value that does not fit in an eipc_kv_t. */
 eni_status_t eni_eipc_bridge_send_tool_request(eni_eipc_bridge_t *bridge,
                                                 const char *tool,
                                                 const eni_kv_t *args, int arg_count);

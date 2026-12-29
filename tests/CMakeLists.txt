@@ -27,6 +27,20 @@ add_test(NAME eni_framework_tests COMMAND eni_test_framework)
 set_tests_properties(eni_framework_tests PROPERTIES LABELS "unit")
 eni_add_memcheck_target(eni_test_framework)
 
+# test_eipc_bridge_args: arguments of a tool request.
+# Built against a mock of the eIPC SDK, so it needs no eIPC checkout.
+if(NOT ENI_EIPC_ENABLED)
+    add_executable(eni_test_eipc_bridge_args
+        test_eipc_bridge_args.c
+        ${CMAKE_CURRENT_SOURCE_DIR}/../common/src/eipc_bridge.c)
+    target_include_directories(eni_test_eipc_bridge_args PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/mocks/eipc)
+    target_compile_definitions(eni_test_eipc_bridge_args PRIVATE ENI_EIPC_ENABLED)
+    target_link_libraries(eni_test_eipc_bridge_args PRIVATE eni_common)
+    add_test(NAME eni_eipc_bridge_args_tests COMMAND eni_test_eipc_bridge_args)
+    set_tests_properties(eni_eipc_bridge_args_tests PROPERTIES LABELS "unit")
+endif()
+
 # test_fw_bandpass: framework signal processor band-pass response
 if(ENI_BUILD_DSP)
     add_executable(eni_test_fw_bandpass test_fw_bandpass.c)
