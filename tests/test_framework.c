@@ -8,6 +8,9 @@
 #include "eni_fw/stream_bus.h"
 #include "eni_fw/router.h"
 #include "eni_fw/feedback.h"
+#ifdef ENI_HAS_DECODER
+#include "eni_fw/decoder.h"
+#endif
 #include <math.h>
 
 static int tests_run = 0, tests_passed = 0, tests_failed = 0;
@@ -38,6 +41,37 @@ static void test_stream_bus_push_pop(void)
     if (popped.type != ENI_EVENT_INTENT) { FAIL("wrong type"); return; }
     PASS();
 }
+
+#ifdef ENI_HAS_DECODER
+/* eni_config_init() leaves decoder.num_classes at 0, which the built-in
+ * decoders read as "use your own class count". With zero total power the
+ * energy decoder picks "idle" (index 3, confidence 0.95), so the first
+ * framework decode must report "idle" at 0.3 * 0.95 (EMA alpha 0.3 from
+ * zero), not class 0 at confidence 0. */
+static void test_fw_decoder_default_num_classes(void)
+{
+    TEST(fw_decoder_default_num_classes);
+    eni_fw_decoder_t dec;
+    eni_decoder_config_t cfg;
+    memset(&cfg, 0, sizeof(cfg));
+    if (eni_fw_decoder_init(&dec, &eni_decoder_energy_ops, &cfg) != ENI_OK) {
+        FAIL("init failed"); return;
+    }
+    eni_dsp_features_t feat;
+    memset(&feat, 0, sizeof(feat));
+    eni_event_t ev;
+    eni_status_t rc = eni_fw_decoder_process(&dec, &feat, &ev);
+    eni_fw_decoder_shutdown(&dec);
+    if (rc != ENI_OK) { FAIL("process failed"); return; }
+    if (strcmp(ev.payload.intent.name, "idle") != 0 ||
+        fabsf(ev.payload.intent.confidence - 0.285f) > 1e-5f) {
+        printf("got '%s' %.4f ", ev.payload.intent.name, ev.payload.intent.confidence);
+        FAIL("expected 'idle' 0.2850");
+        return;
+    }
+    PASS();
+}
+#endif
 
 static void test_router_classify(void)
 {
@@ -70,6 +104,9 @@ int main(void)
     printf("=== ENI Framework Tests ===\n\n");
     test_stream_bus_empty();
     test_stream_bus_push_pop();
+#ifdef ENI_HAS_DECODER
+    test_fw_decoder_default_num_classes();
+#endif
     test_router_classify();
     test_fw_feedback_init_nan_max();
     printf("\n=== Results: %d/%d passed, %d failed ===\n",
