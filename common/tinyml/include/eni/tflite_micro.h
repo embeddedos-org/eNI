@@ -11,6 +11,10 @@
 #define ENI_TFLITE_MAX_INPUTS     8
 #define ENI_TFLITE_MAX_OUTPUTS    8
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 typedef enum {
     ENI_TFLITE_OK = 0,
     ENI_TFLITE_ERR_INIT,
@@ -58,5 +62,9 @@ eni_tflite_status_t eni_tflite_get_output(const eni_tflite_interpreter_t *interp
 eni_tflite_status_t eni_tflite_get_input_info(const eni_tflite_interpreter_t *interp, int index, eni_tflite_tensor_info_t *info);
 eni_tflite_status_t eni_tflite_get_output_info(const eni_tflite_interpreter_t *interp, int index, eni_tflite_tensor_info_t *info);
 void                eni_tflite_deinit(eni_tflite_interpreter_t *interp);
+
+#ifdef __cplusplus
+}
+#endif
 
 #endif /* ENI_TFLITE_MICRO_H */
