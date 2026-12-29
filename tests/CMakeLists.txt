@@ -21,6 +21,18 @@ add_test(NAME eni_min_tests COMMAND eni_test_min)
 set_tests_properties(eni_min_tests PROPERTIES LABELS "unit")
 eni_add_memcheck_target(eni_test_min)
 
+# --- test_transfer: Cross-session transfer alignment ---
+if(ENI_BUILD_SESSION)
+    add_executable(eni_test_transfer test_transfer.c)
+    target_link_libraries(eni_test_transfer PRIVATE eni_common)
+    if(UNIX AND NOT APPLE)
+        target_link_libraries(eni_test_transfer PRIVATE m)
+    endif()
+    add_test(NAME eni_transfer_tests COMMAND eni_test_transfer)
+    set_tests_properties(eni_transfer_tests PROPERTIES LABELS "unit")
+    eni_add_memcheck_target(eni_test_transfer)
+endif()
+
 add_executable(eni_test_framework test_framework.c)
 target_link_libraries(eni_test_framework PRIVATE eni_common eni_framework)
 add_test(NAME eni_framework_tests COMMAND eni_test_framework)
