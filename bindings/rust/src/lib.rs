@@ -90,9 +90,13 @@ pub struct EniEvent {
     pub timestamp: EniTimestamp,
     pub source: [c_char; 64],
     pub payload: [u8; 4096],
+    /// Number of payload bytes in use for a `Raw` event.
+    pub raw_len: usize,
 }
 
-// Opaque structs for C types — we only interact through pointers.
+// Opaque structs for C types — we only interact through pointers. The C side
+// writes the whole struct into memory allocated here, so each one must be at
+// least as large as the C type. tests/test_rust_layout.c checks that.
 #[repr(C)]
 pub struct EniConfig {
     _opaque: [u8; 4096],
@@ -100,7 +104,7 @@ pub struct EniConfig {
 
 #[repr(C)]
 pub struct EniSession {
-    _opaque: [u8; 4096],
+    _opaque: [u64; 1536],
 }
 
 #[repr(C)]

@@ -163,6 +163,14 @@ endif()
 add_test(NAME eni_platform_extended_tests COMMAND eni_test_platform_extended)
 set_tests_properties(eni_platform_extended_tests PROPERTIES LABELS "unit")
 
+# Struct sizes in the Rust bindings, read from lib.rs and checked against C
+add_executable(eni_test_rust_layout test_rust_layout.c)
+target_link_libraries(eni_test_rust_layout PRIVATE eni_common)
+target_compile_definitions(eni_test_rust_layout PRIVATE
+    ENI_RUST_LIB="${CMAKE_CURRENT_SOURCE_DIR}/../bindings/rust/src/lib.rs")
+add_test(NAME eni_rust_layout_tests COMMAND eni_test_rust_layout)
+set_tests_properties(eni_rust_layout_tests PROPERTIES LABELS "integration")
+
 # test_dsp: DSP signal processing
 if(ENI_BUILD_DSP)
     add_executable(eni_test_dsp test_dsp.c)
