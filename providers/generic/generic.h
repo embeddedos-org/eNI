@@ -11,7 +11,7 @@ extern const eni_provider_ops_t eni_provider_generic_ops;
 
 typedef struct {
     eni_transport_t transport;
-    const char     *endpoint;
+    const char     *endpoint;   /* "host" (port 9000) or "host:port", port 1..65535 */
     uint32_t        timeout_ms;
 } eni_generic_config_t;
 
