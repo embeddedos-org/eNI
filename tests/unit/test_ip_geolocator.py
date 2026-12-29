@@ -35,12 +35,15 @@ class TestIPGeolocatorSuccess(unittest.TestCase):
         self.assertEqual(req.get_header("User-agent"), "eNI-Network-Stack/1.0")
         self.assertEqual(urlopen.call_args.kwargs["timeout"], 5)
 
-    def test_missing_fields_take_the_documented_defaults(self):
-        with mock.patch("urllib.request.urlopen", return_value=_response({})):
-            res = IPGeolocator().get_location_by_ip()
-        self.assertEqual(res["status"], "success")
-        self.assertEqual((res["latitude"], res["longitude"]), (37.7749, -122.4194))
-        self.assertEqual((res["city"], res["country"]), ("San Francisco", "United States"))
+    def test_missing_names_are_unknown_not_san_francisco(self):
+        for extra in ({}, {"city": None, "country_name": None}):
+            payload = dict({"latitude": -33.9, "longitude": 151.2}, **extra)
+            with self.subTest(payload=payload), \
+                    mock.patch("urllib.request.urlopen", return_value=_response(payload)):
+                res = IPGeolocator().get_location_by_ip()
+                self.assertEqual(res["status"], "success")
+                self.assertEqual((res["latitude"], res["longitude"]), (-33.9, 151.2))
+                self.assertEqual((res["city"], res["country"]), ("Unknown", "Unknown"))
 
 
 class TestIPGeolocatorFallback(unittest.TestCase):
@@ -71,6 +74,15 @@ class TestIPGeolocatorFallback(unittest.TestCase):
         self.assertEqual(res["status"], "fallback")
         self.assertIn("Reserved IP Address", res["error"])
         self.assertEqual((res["latitude"], res["longitude"]), (37.7749, -122.4194))
+
+    def test_response_without_coordinates_is_a_labelled_fallback(self):
+        for payload in ({}, {"latitude": None, "longitude": None, "country_name": "France"}):
+            with self.subTest(payload=payload), \
+                    mock.patch("urllib.request.urlopen", return_value=_response(payload)):
+                res = IPGeolocator().get_location_by_ip()
+                self.assertEqual(res["status"], "fallback")
+                self.assertIn("no coordinates", res["error"])
+                self.assertEqual((res["latitude"], res["longitude"]), (37.7749, -122.4194))
 
     def test_coordinates_are_in_range_on_both_paths(self):
         cases = [
