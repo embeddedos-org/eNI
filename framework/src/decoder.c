@@ -55,6 +55,15 @@ eni_status_t eni_fw_decoder_add_ensemble(eni_fw_decoder_t *dec,
         return rc;
     }
 
+    /* The stored weights are normalised. The primary decoder's raw weight
+     * is 1, so dividing by weights[0] recovers the raw weights the caller
+     * gave; renormalise from those, not from the already-normalised ones,
+     * or every earlier decoder is shrunk again on each add. */
+    if (dec->weights[0] > 0.0f) {
+        float w0 = dec->weights[0];
+        for (int i = 0; i < dec->decoder_count; i++) dec->weights[i] /= w0;
+    }
+
     dec->ops[idx] = ops;
     dec->weights[idx] = weight;
     dec->decoder_count++;
