@@ -11,6 +11,8 @@ extern const eni_provider_ops_t eni_provider_generic_ops;
 
 typedef struct {
     eni_transport_t transport;
+    /* "host:port". TCP: the peer to connect to. SHARED_MEM (carried over UDP):
+     * the local address to receive on, e.g. "0.0.0.0:9000". */
     const char     *endpoint;
     uint32_t        timeout_ms;
 } eni_generic_config_t;
