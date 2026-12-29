@@ -71,6 +71,7 @@ if(ENI_BUILD_SIM)
 endif()
 
 if(ENI_BUILD_BINDINGS_CPP)
+    enable_language(CXX)
     add_subdirectory(bindings/cpp)
 endif()
 

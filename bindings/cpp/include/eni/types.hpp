@@ -12,7 +12,6 @@
 #include <optional>
 #include <stdexcept>
 #include <array>
-#include <span>
 #include <chrono>
 
 extern "C" {
@@ -72,14 +71,19 @@ public:
         return ts_.sec * 1000 + ts_.nsec / 1000000;
     }
 
-    auto operator<=>(const Timestamp& o) const noexcept {
-        if (ts_.sec != o.ts_.sec) return ts_.sec <=> o.ts_.sec;
-        return ts_.nsec <=> o.ts_.nsec;
-    }
-
     bool operator==(const Timestamp& o) const noexcept {
         return ts_.sec == o.ts_.sec && ts_.nsec == o.ts_.nsec;
     }
+
+    bool operator<(const Timestamp& o) const noexcept {
+        if (ts_.sec != o.ts_.sec) return ts_.sec < o.ts_.sec;
+        return ts_.nsec < o.ts_.nsec;
+    }
+
+    bool operator!=(const Timestamp& o) const noexcept { return !(*this == o); }
+    bool operator>(const Timestamp& o) const noexcept { return o < *this; }
+    bool operator<=(const Timestamp& o) const noexcept { return !(o < *this); }
+    bool operator>=(const Timestamp& o) const noexcept { return !(*this < o); }
 
 private:
     eni_timestamp_t ts_;
@@ -90,15 +94,15 @@ public:
     Event() noexcept { std::memset(&ev_, 0, sizeof(ev_)); }
 
     Event(eni_event_type_t type, std::string_view source) {
-        check(eni_event_init(&ev_, type, source.data()), "Event::init");
+        check(eni_event_init(&ev_, type, std::string(source).c_str()), "Event::init");
     }
 
     void set_intent(std::string_view intent, float confidence) {
-        check(eni_event_set_intent(&ev_, intent.data(), confidence), "Event::set_intent");
+        check(eni_event_set_intent(&ev_, std::string(intent).c_str(), confidence), "Event::set_intent");
     }
 
     void add_feature(std::string_view name, float value) {
-        check(eni_event_add_feature(&ev_, name.data(), value), "Event::add_feature");
+        check(eni_event_add_feature(&ev_, std::string(name).c_str(), value), "Event::add_feature");
     }
 
     void set_raw(const uint8_t* data, size_t len) {
@@ -135,7 +139,7 @@ public:
     }
 
     void load_file(std::string_view path) {
-        check(eni_config_load_file(&cfg_, path.data()), "Config::load_file");
+        check(eni_config_load_file(&cfg_, std::string(path).c_str()), "Config::load_file");
     }
 
     void set_variant(eni_variant_t v) noexcept { cfg_.variant = v; }
@@ -151,8 +155,9 @@ public:
 
     void set_decoder(std::string_view model_path, int num_classes,
                      float confidence_threshold = 0.5f) noexcept {
-        std::strncpy(cfg_.decoder.model_path, model_path.data(),
-                     sizeof(cfg_.decoder.model_path) - 1);
+        const size_t len = model_path.copy(cfg_.decoder.model_path,
+                                           sizeof(cfg_.decoder.model_path) - 1);
+        cfg_.decoder.model_path[len] = '\0';
         cfg_.decoder.num_classes = num_classes;
         cfg_.decoder.confidence_threshold = confidence_threshold;
     }

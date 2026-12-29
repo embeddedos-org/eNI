@@ -18,6 +18,8 @@ extern "C" {
 #include "eni/types.hpp"
 #include "eni/provider.hpp"
 
+#include <vector>
+
 namespace eni {
 
 inline constexpr int version_major = ENI_VERSION_MAJOR;
