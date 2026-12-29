@@ -278,17 +278,34 @@ static inline float eni_math_hjorth_activity(const float *signal, int n) {
     return eni_math_vec_variance(signal, n);
 }
 
+/* k-th difference of the signal at i, for k = 1 or 2. */
+static inline float eni_math_diff_at(const float *signal, int i, int k) {
+    float d = signal[i + 1] - signal[i];
+    return k == 1 ? d : (signal[i + 2] - signal[i + 1]) - d;
+}
+
+/* Variance of the k-th difference, computed in place so that the signal may
+ * have any length. */
+static inline float eni_math_diff_variance(const float *signal, int n, int k) {
+    int dn = n - k;
+    if (dn <= 1) return 0.0f;
+    float mean = 0.0f;
+    for (int i = 0; i < dn; ++i) mean += eni_math_diff_at(signal, i, k);
+    mean /= (float)dn;
+    float var = 0.0f;
+    for (int i = 0; i < dn; ++i) {
+        float d = eni_math_diff_at(signal, i, k) - mean;
+        var += d * d;
+    }
+    return var / (float)(dn - 1);
+}
+
 static inline float eni_math_hjorth_mobility(const float *signal, int n) {
     if (n <= 2) return 0.0f;
     float var_signal = eni_math_vec_variance(signal, n);
     if (var_signal < ENI_MATH_EPSILON) return 0.0f;
 
-    float diff[512]; /* stack-allocated, bounded by ENI_DSP_MAX_FFT_SIZE */
-    int dn = (n - 1 > 512) ? 512 : n - 1;
-    for (int i = 0; i < dn; ++i) diff[i] = signal[i + 1] - signal[i];
-
-    float var_diff = eni_math_vec_variance(diff, dn);
-    return sqrtf(var_diff / var_signal);
+    return sqrtf(eni_math_diff_variance(signal, n, 1) / var_signal);
 }
 
 static inline float eni_math_hjorth_complexity(const float *signal, int n) {
@@ -296,11 +313,13 @@ static inline float eni_math_hjorth_complexity(const float *signal, int n) {
     float mob_signal = eni_math_hjorth_mobility(signal, n);
     if (mob_signal < ENI_MATH_EPSILON) return 0.0f;
 
-    float diff[512];
-    int dn = (n - 1 > 512) ? 512 : n - 1;
-    for (int i = 0; i < dn; ++i) diff[i] = signal[i + 1] - signal[i];
-
-    float mob_diff = eni_math_hjorth_mobility(diff, dn);
+    float var_diff = eni_math_diff_variance(signal, n, 1);
+    /* The variance of a ramp's differences is only rounding: tiny in itself
+     * and next to their mean. */
+    float mean_diff = (signal[n - 1] - signal[0]) / (float)(n - 1);
+    if (var_diff < ENI_MATH_EPSILON &&
+        var_diff <= ENI_MATH_EPSILON * mean_diff * mean_diff) return 0.0f;
+    float mob_diff = sqrtf(eni_math_diff_variance(signal, n, 2) / var_diff);
     return mob_diff / mob_signal;
 }
 
