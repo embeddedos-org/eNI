@@ -34,6 +34,7 @@ eni_status_t eni_transfer_fit_source(eni_transfer_t *xfer, const float *features
                                       int num_samples);
 eni_status_t eni_transfer_fit_target(eni_transfer_t *xfer, const float *features,
                                       int num_samples);
+/* Needs both fits; returns ENI_ERR_RUNTIME if one is missing. */
 eni_status_t eni_transfer_compute_alignment(eni_transfer_t *xfer);
 eni_status_t eni_transfer_apply(const eni_transfer_t *xfer, const float *input,
                                  float *output, int num_features);

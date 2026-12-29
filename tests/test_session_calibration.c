@@ -88,6 +88,30 @@ static void test_session_meta_long_key(void)
     PASS();
 }
 
+/* Without both fits there is nothing to align: src_std is 0 and the scale
+ * would be a division by zero. */
+static void test_transfer_needs_both_fits(void)
+{
+    TEST(transfer_needs_both_fits);
+    static eni_transfer_t xfer;
+    const float samples[4] = {1.0f, 2.0f, 3.0f, 4.0f};
+    float in = 2.0f, out = 0.0f;
+
+    assert(eni_transfer_init(&xfer, 1) == ENI_OK);
+    if (eni_transfer_compute_alignment(&xfer) != ENI_ERR_RUNTIME) { FAIL("aligned without any fit"); return; }
+    assert(eni_transfer_fit_target(&xfer, samples, 4) == ENI_OK);
+    if (eni_transfer_compute_alignment(&xfer) != ENI_ERR_RUNTIME) { FAIL("aligned without a source fit"); return; }
+    if (eni_transfer_apply(&xfer, &in, &out, 1) == ENI_OK) { FAIL("applied without an alignment"); return; }
+
+    assert(eni_transfer_init(&xfer, 1) == ENI_OK);
+    assert(eni_transfer_fit_source(&xfer, samples, 4) == ENI_OK);
+    if (eni_transfer_compute_alignment(&xfer) != ENI_ERR_RUNTIME) { FAIL("aligned without a target fit"); return; }
+
+    assert(eni_transfer_fit_target(&xfer, samples, 4) == ENI_OK);
+    if (eni_transfer_compute_alignment(&xfer) != ENI_OK) { FAIL("refused with both fits"); return; }
+    PASS();
+}
+
 static void test_profile_save_load(void)
 {
     TEST(profile_save_load);
@@ -251,6 +275,7 @@ int main(void)
     printf("=== Session & Calibration Tests ===\n");
     test_session_lifecycle();
     test_session_meta_long_key();
+    test_transfer_needs_both_fits();
     test_profile_save_load();
     test_profile_load_keeps_channel_calibration();
     test_calibration_pipeline();
