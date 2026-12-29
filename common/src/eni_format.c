@@ -32,8 +32,11 @@ eni_status_t eni_native_open(eni_native_file_t *nf, const char *path)
     fread(&sample_rate, 4, 1, nf->fp);
 
     nf->header.num_channels = (int)num_channels;
-    /* Skip reserved */
-    fseek(nf->fp, 16, SEEK_CUR);
+    /* The exact rate, 0 in files from before it was stored; rest reserved */
+    double exact_rate = 0.0;
+    if (fread(&exact_rate, 8, 1, nf->fp) != 1 || !(exact_rate > 0.0))
+        exact_rate = (double)sample_rate;
+    fseek(nf->fp, 8, SEEK_CUR);
 
     /* Read channel info chunks */
     for (int ch = 0; ch < nf->header.num_channels; ch++) {
@@ -45,7 +48,7 @@ eni_status_t eni_native_open(eni_native_file_t *nf, const char *path)
         if (tag == ENI_FMT_CHUNK_CHANNEL && len >= 80) {
             fread(nf->header.channels[ch].label, 1, 80, nf->fp);
             nf->header.channels[ch].label[79] = '\0';
-            nf->header.channels[ch].sample_rate = (double)sample_rate;
+            nf->header.channels[ch].sample_rate = exact_rate;
             if (len > 80) fseek(nf->fp, (long)(len - 80), SEEK_CUR);
         } else {
             fseek(nf->fp, (long)len, SEEK_CUR);
@@ -121,8 +124,11 @@ eni_status_t eni_native_create(eni_native_file_t *nf, const char *path,
     fwrite(&nc, 4, 1, nf->fp);
     uint32_t sr = (header->num_channels > 0) ? (uint32_t)header->channels[0].sample_rate : 256;
     fwrite(&sr, 4, 1, nf->fp);
-    uint8_t reserved[16] = {0};
-    fwrite(reserved, 1, 16, nf->fp);
+    /* sr has whole Hz only: 0.5 Hz would become 0 */
+    double exact_rate = (header->num_channels > 0) ? header->channels[0].sample_rate : 256.0;
+    fwrite(&exact_rate, 8, 1, nf->fp);
+    uint8_t reserved[8] = {0};
+    fwrite(reserved, 1, 8, nf->fp);
 
     /* Write channel info */
     for (int ch = 0; ch < header->num_channels; ch++) {
