@@ -29,6 +29,7 @@ typedef int sock_t;
 #define EIPC_STREAM_MAGIC  0x454E4953 /* "ENIS" */
 #define EIPC_STREAM_VERSION 1
 
+#pragma pack(push, 1) /* GCC, Clang and MSVC all accept this form */
 typedef struct {
     uint32_t magic;
     uint8_t  version;
@@ -38,7 +39,9 @@ typedef struct {
     uint64_t timestamp;
     uint32_t num_samples;
     uint32_t data_len;
-} __attribute__((packed)) eipc_wire_header_t;
+} eipc_wire_header_t;
+#pragma pack(pop)
+_Static_assert(sizeof(eipc_wire_header_t) == 28, "the wire header has no padding");
 
 /* Session-internal socket handle */
 static sock_t g_stream_sock = SOCK_INVALID;
