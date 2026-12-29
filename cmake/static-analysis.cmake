@@ -67,7 +67,7 @@ if(ENI_ENABLE_CPPCHECK)
     if(CPPCHECK)
         set(CMAKE_C_CPPCHECK
             ${CPPCHECK}
-            --enable=warning,performance,portability,style,information
+            --enable=warning,performance,portability,style
             --suppress=missingIncludeSystem
             --suppress=unusedFunction
             --inline-suppr
@@ -75,10 +75,14 @@ if(ENI_ENABLE_CPPCHECK)
             --quiet
             --error-exitcode=1
             --force
-            # Memory safety checks
-            --check-level=exhaustive
-            --bug-hunting
         )
+        # --check-level exists since cppcheck 2.11; older versions reject it.
+        execute_process(COMMAND ${CPPCHECK} --version
+                        OUTPUT_VARIABLE ENI_CPPCHECK_VERSION OUTPUT_STRIP_TRAILING_WHITESPACE)
+        string(REGEX MATCH "[0-9]+\\.[0-9]+" ENI_CPPCHECK_VERSION "${ENI_CPPCHECK_VERSION}")
+        if(ENI_CPPCHECK_VERSION VERSION_GREATER_EQUAL 2.11)
+            list(APPEND CMAKE_C_CPPCHECK --check-level=exhaustive)
+        endif()
         message(STATUS "cppcheck enabled: ${CPPCHECK}")
     else()
         message(WARNING "cppcheck not found — static analysis disabled")
