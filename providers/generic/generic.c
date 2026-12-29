@@ -174,10 +174,22 @@ static eni_status_t generic_start(eni_provider_t *prov)
     return ENI_OK;
 }
 
+/* recv() returned 0: the peer closed the connection. Drop the socket and
+ * report ENI_ERR_CONNECT from now on, not "no data yet" (ENI_ERR_TIMEOUT). */
+static eni_status_t generic_peer_closed(generic_ctx_t *ctx)
+{
+    ENI_LOG_WARN("generic", "peer closed the connection");
+    sock_close(ctx->sock);
+    ctx->sock = SOCK_INVALID;
+    ctx->connected = 0;
+    return ENI_ERR_CONNECT;
+}
+
 static eni_status_t generic_poll(eni_provider_t *prov, eni_event_t *ev)
 {
     generic_ctx_t *ctx = (generic_ctx_t *)prov->ctx;
-    if (!ctx->connected || ctx->sock == SOCK_INVALID) {
+    if (!ctx->connected) return ENI_ERR_CONNECT; /* peer closed the link */
+    if (ctx->sock == SOCK_INVALID) {
         return ENI_ERR_TIMEOUT;
     }
 
@@ -192,7 +204,8 @@ static eni_status_t generic_poll(eni_provider_t *prov, eni_event_t *ev)
     /* Read incoming data */
     uint8_t buf[4096];
     ssize_t n = recv(ctx->sock, (char *)buf, sizeof(buf), 0);
-    if (n <= 0) return ENI_ERR_TIMEOUT;
+    if (n == 0) return generic_peer_closed(ctx);
+    if (n < 0) return ENI_ERR_TIMEOUT;
 
     /* Parse received data into event */
     if (ev) {
@@ -217,7 +230,8 @@ static eni_status_t generic_poll(eni_provider_t *prov, eni_event_t *ev)
 
     uint8_t buf[4096];
     int n = recv(ctx->sock, (char *)buf, sizeof(buf), 0);
-    if (n <= 0) return ENI_ERR_TIMEOUT;
+    if (n == 0) return generic_peer_closed(ctx);
+    if (n < 0) return ENI_ERR_TIMEOUT;
 
     if (ev) {
         ev->type = ENI_EVENT_RAW;
