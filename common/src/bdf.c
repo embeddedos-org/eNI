@@ -178,7 +178,13 @@ eni_status_t eni_bdf_create(eni_bdf_file_t *bdf, const char *path,
 
     int header_size = 256 + ns * 256;
     bdf_write_fixed_int(bdf->fp, header_size, 8);
-    bdf_write_fixed(bdf->fp, "BDF+C", 44);
+    /* A BDF+ file must have a "BDF Annotations" signal, and readers refuse a
+     * file that says BDF+ without one. Without it this is plain BDF, whose
+     * reserved field is "24BIT". */
+    bool plus = false;
+    for (int i = 0; i < ns; i++)
+        if (strcmp(header->channels[i].label, "BDF Annotations") == 0) plus = true;
+    bdf_write_fixed(bdf->fp, plus ? "BDF+C" : "24BIT", 44);
     bdf_write_fixed(bdf->fp, "-1", 8);
     bdf_write_fixed_double(bdf->fp, header->record_duration > 0.0 ? header->record_duration : 1.0, 8);
     bdf_write_fixed_int(bdf->fp, ns, 4);

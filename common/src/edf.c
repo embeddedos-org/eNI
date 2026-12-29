@@ -329,7 +329,13 @@ eni_status_t eni_edf_create(eni_edf_file_t *edf, const char *path,
 
     int header_size = 256 + ns * 256;
     write_fixed_int(edf->fp, header_size, 8);
-    write_fixed(edf->fp, "EDF+C", 44);   /* reserved — continuous */
+    /* An EDF+ file must have an "EDF Annotations" signal, and readers refuse
+     * a file that says EDF+ without one. Without it this is plain EDF, whose
+     * reserved field is blank. */
+    bool plus = false;
+    for (int i = 0; i < ns; i++)
+        if (strcmp(header->channels[i].label, "EDF Annotations") == 0) plus = true;
+    write_fixed(edf->fp, plus ? "EDF+C" : "", 44);
     write_fixed(edf->fp, "-1", 8);        /* num records — updated on finalize */
     write_fixed_double(edf->fp, header->record_duration > 0.0 ? header->record_duration : 1.0, 8);
     write_fixed_int(edf->fp, ns, 4);
