@@ -132,6 +132,44 @@ static void test_config_kv_whitespace(void)
     PASS();
 }
 
+/* ── Test: a value that cannot be used keeps the default ── */
+static void test_config_kv_bad_values(void)
+{
+    TEST(config_kv_bad_values);
+    const char *path = "eni_test_bad_values.cfg";
+    /* A decimal comma, a word, a negative number: none of them may turn the
+     * confidence gate (default 0.80) or the debounce time (100 ms) off. */
+    const char *content[] = {
+        "confidence_threshold = 0,9\ndebounce_ms = -5\n",
+        "confidence_threshold = high\ndebounce_ms = fast\n",
+        "confidence_threshold = -1\ndebounce_ms =\n",
+        "confidence_threshold = nan\ndebounce_ms = 100ms\n",
+    };
+    eni_config_t cfg;
+    char msg[128];
+    for (size_t i = 0; i < sizeof(content) / sizeof(content[0]); i++) {
+        if (write_temp_file(path, content[i]) != 0) { FAIL("cannot write temp file"); return; }
+        eni_status_t rc = eni_config_load_file(&cfg, path);
+        remove(path);
+        if (rc != ENI_OK) { FAIL("load failed"); return; }
+        if (cfg.filter.min_confidence != 0.80f || cfg.filter.debounce_ms != 100) {
+            snprintf(msg, sizeof(msg), "file %d gave confidence=%g debounce=%u", (int)i,
+                     (double)cfg.filter.min_confidence, (unsigned)cfg.filter.debounce_ms);
+            FAIL(msg);
+            return;
+        }
+    }
+    /* A comment after the number is still accepted */
+    if (write_temp_file(path, "confidence_threshold = 0.9 # strict\ndebounce_ms = 0\n") != 0) {
+        FAIL("cannot write temp file");
+        return;
+    }
+    eni_config_load_file(&cfg, path);
+    remove(path);
+    if (cfg.filter.min_confidence != 0.9f || cfg.filter.debounce_ms != 0) { FAIL("valid value refused"); return; }
+    PASS();
+}
+
 /* ── Test: load nonexistent file ── */
 static void test_config_load_nonexistent(void)
 {
@@ -204,6 +242,7 @@ int main(void)
     test_config_load_kv();
     test_config_kv_modes();
     test_config_kv_whitespace();
+    test_config_kv_bad_values();
     test_config_load_nonexistent();
     test_config_load_null_args();
     test_config_defaults_min();
