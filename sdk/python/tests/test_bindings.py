@@ -10,20 +10,14 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 class TestENIProvider(unittest.TestCase):
     def test_create_simulator(self):
         from eni.core import ENIProvider
-        try:
-            provider = ENIProvider(provider_type="simulator")
-            self.assertEqual(provider._provider_type, "simulator")
-        except Exception:
-            self.skipTest("libeni_common not available")
+        provider = ENIProvider(provider_type="simulator")
+        self.assertEqual(provider._provider_type, "simulator")
 
     def test_context_manager(self):
         from eni.core import ENIProvider
-        try:
-            with ENIProvider("simulator") as p:
-                self.assertTrue(p._connected)
-            self.assertFalse(p._connected)
-        except Exception:
-            self.skipTest("libeni_common not available")
+        with ENIProvider("simulator") as p:
+            self.assertTrue(p._connected)
+        self.assertFalse(p._connected)
 
 
 class TestDSPPipeline(unittest.TestCase):
