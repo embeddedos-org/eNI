@@ -38,6 +38,16 @@ if(ENI_BUILD_DSP)
     set_tests_properties(eni_fw_bandpass_tests PROPERTIES LABELS "unit")
 endif()
 
+# test_feedback_loop_interval: minimum interval of the feedback loop. No library
+# builds common/feedback/src, so compile the source into the test.
+add_executable(eni_test_feedback_loop_interval
+    test_feedback_loop_interval.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/../common/feedback/src/feedback_loop.c)
+target_include_directories(eni_test_feedback_loop_interval PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/../common/feedback/include)
+add_test(NAME eni_feedback_loop_interval_tests COMMAND eni_test_feedback_loop_interval)
+set_tests_properties(eni_feedback_loop_interval_tests PROPERTIES LABELS "unit")
+
 # test_fw_decoder_ensemble: framework ensemble decoder, members with different class orders
 if(ENI_BUILD_DECODER)
     add_executable(eni_test_fw_decoder_ensemble test_fw_decoder_ensemble.c)
