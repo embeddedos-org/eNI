@@ -10,6 +10,9 @@
 #include <assert.h>
 #include <math.h>
 #include "eeg.h"
+#ifdef ENI_HAS_NEURALINK
+#include "neuralink.h"
+#endif
 
 static int passed = 0;
 #define PASS(name) do { printf("[PASS] %s\n", name); passed++; } while(0)
@@ -164,6 +167,39 @@ static void test_eeg_provider_vtable(void) {
     PASS("eeg_provider_vtable");
 }
 
+/* Events carry a source, a version and their own id, like the simulator's. */
+static void check_event_header(const eni_provider_ops_t *ops, const char *name) {
+    eni_provider_t prov;
+    eni_event_t first, second;
+    memset(&prov, 0, sizeof(prov));
+    assert(eni_provider_init(&prov, ops, name, NULL) == ENI_OK);
+    assert(eni_provider_start(&prov) == ENI_OK);
+    assert(eni_provider_poll(&prov, &first) == ENI_OK);
+    assert(eni_provider_poll(&prov, &second) == ENI_OK);
+    assert(strcmp(first.source, name) == 0);
+    assert(first.version == 1);
+    assert(first.id != 0 && second.id != first.id);
+    /* The timestamp is still the packet's: the first one is at 0. */
+    assert(first.timestamp.sec == 0 && first.timestamp.nsec == 0);
+    assert(second.timestamp.nsec > 0);
+    eni_provider_shutdown(&prov);
+}
+
+static void test_provider_event_header(void) {
+    eni_eeg_config_t cfg = {0};
+    cfg.channels = 4;
+    assert(eni_eeg_init(&cfg) == 0);
+    assert(eni_eeg_connect("sim:EEG-HEADER") == 0);
+    check_event_header(eni_eeg_get_provider(), "eeg");
+#ifdef ENI_HAS_NEURALINK
+    eni_nl_config_t nl_cfg = {0};
+    assert(eni_neuralink_init(&nl_cfg) == 0);
+    assert(eni_neuralink_connect("NL-HEADER") == 0);
+    check_event_header(eni_neuralink_get_provider(), "neuralink");
+#endif
+    PASS("provider_event_header");
+}
+
 /* --- #59: the filter must actually filter ------------------------------ */
 
 static void filter_cfg(eni_eeg_config_t *cfg) {
@@ -288,6 +324,7 @@ int main(void) {
     test_eeg_calibrate();
     test_eeg_montage();
     test_eeg_provider_vtable();
+    test_provider_event_header();
     test_eeg_filter_disabled_passthrough();
     test_eeg_filter_tones();
     test_eeg_filter_per_channel_state();
