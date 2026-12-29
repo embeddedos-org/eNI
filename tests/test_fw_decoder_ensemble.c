@@ -179,6 +179,104 @@ static void test_later_member_adds_class(void)
     PASS();
 }
 
+/* Reports "left" and, less likely, "right"; can be told to fail. */
+static bool g_left_fails;
+
+static eni_status_t left_decode(eni_decoder_t *dec,
+                                const eni_dsp_features_t *features,
+                                eni_decode_result_t *result)
+{
+    (void)dec;
+    (void)features;
+    if (g_left_fails) return ENI_ERR_IO;
+    memset(result, 0, sizeof(*result));
+    strcpy(result->intents[0].name, "left");
+    result->intents[0].confidence = 0.9f;
+    strcpy(result->intents[1].name, "right");
+    result->intents[1].confidence = 0.1f;
+    result->count = 2;
+    return ENI_OK;
+}
+
+/* The same opinion, with the classes in the other order. */
+static eni_status_t left_reversed_decode(eni_decoder_t *dec,
+                                         const eni_dsp_features_t *features,
+                                         eni_decode_result_t *result)
+{
+    (void)dec;
+    (void)features;
+    memset(result, 0, sizeof(*result));
+    strcpy(result->intents[0].name, "right");
+    result->intents[0].confidence = 0.1f;
+    strcpy(result->intents[1].name, "left");
+    result->intents[1].confidence = 0.9f;
+    result->count = 2;
+    result->best_idx = 1;
+    return ENI_OK;
+}
+
+static const eni_decoder_ops_t left_ops = {
+    .name = "left", .init = NULL, .decode = left_decode, .shutdown = NULL
+};
+static const eni_decoder_ops_t left_reversed_ops = {
+    .name = "left-reversed", .init = NULL, .decode = left_reversed_decode, .shutdown = NULL
+};
+
+/* Both members say "left" throughout. The first one failing must not turn
+ * the smoothed state and the votes for "left" into ones for "right". */
+static void test_member_failure_keeps_classes(void)
+{
+    TEST(member_failure_keeps_classes);
+    eni_fw_decoder_t dec;
+    eni_decoder_config_t cfg;
+    memset(&cfg, 0, sizeof(cfg));
+    cfg.num_classes = 2;
+    if (eni_fw_decoder_init(&dec, &left_ops, &cfg) != ENI_OK) { FAIL("init failed"); return; }
+    if (eni_fw_decoder_add_ensemble(&dec, &left_reversed_ops, &cfg, 1.0f) != ENI_OK) {
+        eni_fw_decoder_shutdown(&dec);
+        FAIL("add_ensemble failed"); return;
+    }
+    eni_dsp_features_t feat;
+    make_features(&feat);
+    eni_event_t ev;
+    const char *wrong = NULL;
+    for (int i = 0; i < 8 && !wrong; i++) {
+        g_left_fails = (i >= 4);
+        if (eni_fw_decoder_process(&dec, &feat, &ev) != ENI_OK) wrong = "process failed";
+        else if (strcmp(ev.payload.intent.name, "left") != 0) wrong = "decoded 'right', every member said 'left'";
+    }
+    g_left_fails = false;
+    eni_fw_decoder_shutdown(&dec);
+    if (wrong) { FAIL(wrong); return; }
+    PASS();
+}
+
+/* energy lists motor_execute first, nn lists idle first. Both decode these
+ * features as motor_execute, so it must stay that after the swap. */
+static void test_swap_model_keeps_classes(void)
+{
+    TEST(swap_model_keeps_classes);
+    eni_fw_decoder_t dec;
+    eni_decoder_config_t cfg;
+    memset(&cfg, 0, sizeof(cfg));
+    cfg.num_classes = 4;
+    if (eni_fw_decoder_init(&dec, &eni_decoder_energy_ops, &cfg) != ENI_OK) { FAIL("init failed"); return; }
+    eni_dsp_features_t feat;
+    make_features(&feat);
+    eni_event_t ev;
+    for (int i = 0; i < 8; i++) eni_fw_decoder_process(&dec, &feat, &ev);
+    eni_status_t rc = eni_fw_decoder_swap_model(&dec, 0, &eni_decoder_nn_ops, &cfg);
+    if (rc == ENI_OK) rc = eni_fw_decoder_process(&dec, &feat, &ev);
+    eni_fw_decoder_shutdown(&dec);
+    if (rc != ENI_OK) { FAIL("swap or process failed"); return; }
+    if (strcmp(ev.payload.intent.name, "motor_execute") != 0) {
+        printf("got '%s' ", ev.payload.intent.name);
+        FAIL("expected 'motor_execute' after the swap");
+        return;
+    }
+    PASS();
+}
+
 int main(void)
 {
     printf("=== ENI Framework Decoder Ensemble Tests ===\n\n");
@@ -186,6 +284,8 @@ int main(void)
     test_ensemble_nn_then_energy();
     test_single_decoder_unchanged();
     test_later_member_adds_class();
+    test_member_failure_keeps_classes();
+    test_swap_model_keeps_classes();
     printf("\n=== Results: %d/%d passed, %d failed ===\n",
            tests_passed, tests_run, tests_failed);
     return tests_failed > 0 ? 1 : 0;

@@ -83,8 +83,7 @@ eni_status_t eni_fw_decoder_process(eni_fw_decoder_t *dec,
 
     /* Weighted ensemble decode */
     float combined_confidence[ENI_DECODE_MAX_CLASSES];
-    char  class_names[ENI_DECODE_MAX_CLASSES][ENI_EVENT_INTENT_MAX];
-    int   total_classes = 0;
+    bool  any_result = false;
     memset(combined_confidence, 0, sizeof(combined_confidence));
 
     for (int d = 0; d < dec->decoder_count; d++) {
@@ -96,25 +95,28 @@ eni_status_t eni_fw_decoder_process(eni_fw_decoder_t *dec,
         /* Members need not list their classes in the same order: the
          * energy decoder starts with motor_execute, the nn decoder with
          * idle. Add each confidence to the class of the same name, and give
-         * a class no earlier member reported the next free slot, while
-         * there is one. */
+         * a class not reported before the next free slot, while there is
+         * one. Slots are kept from call to call: the smoothing and history
+         * below would mix up classes if a member that fails to decode once
+         * shifted them. */
         for (int c = 0; c < result.count && c < ENI_DECODE_MAX_CLASSES; c++) {
             const char *name = result.intents[c].name;
             int k = 0;
-            while (k < total_classes &&
-                   strncmp(class_names[k], name, ENI_EVENT_INTENT_MAX - 1) != 0)
+            while (k < dec->class_count &&
+                   strncmp(dec->class_names[k], name, ENI_EVENT_INTENT_MAX - 1) != 0)
                 k++;
-            if (k == total_classes) {
-                if (total_classes >= ENI_DECODE_MAX_CLASSES) continue;
-                strncpy(class_names[k], name, ENI_EVENT_INTENT_MAX - 1);
-                class_names[k][ENI_EVENT_INTENT_MAX - 1] = '\0';
-                total_classes++;
+            if (k == dec->class_count) {
+                if (dec->class_count >= ENI_DECODE_MAX_CLASSES) continue;
+                strncpy(dec->class_names[k], name, ENI_EVENT_INTENT_MAX - 1);
+                dec->class_names[k][ENI_EVENT_INTENT_MAX - 1] = '\0';
+                dec->class_count++;
             }
             combined_confidence[k] += result.intents[c].confidence * dec->weights[d];
+            any_result = true;
         }
     }
 
-    if (total_classes == 0) {
+    if (!any_result) {
         eni_mutex_unlock(&dec->lock);
         return ENI_ERR_RUNTIME;
     }
@@ -123,7 +125,7 @@ eni_status_t eni_fw_decoder_process(eni_fw_decoder_t *dec,
     int best_idx = 0;
     float best_conf = 0.0f;
 
-    for (int c = 0; c < total_classes && c < dec->num_classes; c++) {
+    for (int c = 0; c < dec->class_count && c < dec->num_classes; c++) {
         dec->smoothed_confidence[c] =
             dec->ema_alpha * combined_confidence[c] +
             (1.0f - dec->ema_alpha) * dec->smoothed_confidence[c];
@@ -151,7 +153,7 @@ eni_status_t eni_fw_decoder_process(eni_fw_decoder_t *dec,
         }
         int majority_idx = 0;
         int max_votes = 0;
-        for (int c = 0; c < total_classes; c++) {
+        for (int c = 0; c < dec->class_count; c++) {
             if (votes[c] > max_votes) {
                 max_votes = votes[c];
                 majority_idx = c;
@@ -163,11 +165,11 @@ eni_status_t eni_fw_decoder_process(eni_fw_decoder_t *dec,
 
     dec->inferences_run++;
 
-    eni_mutex_unlock(&dec->lock);
-
     /* Build output event */
     eni_event_init(intent_ev, ENI_EVENT_INTENT, "fw.decoder");
-    eni_event_set_intent(intent_ev, class_names[best_idx], best_conf);
+    eni_event_set_intent(intent_ev, dec->class_names[best_idx], best_conf);
+
+    eni_mutex_unlock(&dec->lock);
 
     return ENI_OK;
 }
@@ -196,6 +198,13 @@ eni_status_t eni_fw_decoder_swap_model(eni_fw_decoder_t *dec,
     dec->decoders[index] = new_dec;
     dec->ops[index] = new_ops;
     dec->hot_swaps++;
+
+    /* The new decoder may name other classes: forget the old ones, and the
+     * smoothing and votes that belong to them. */
+    dec->class_count = 0;
+    memset(dec->smoothed_confidence, 0, sizeof(dec->smoothed_confidence));
+    dec->history_idx = 0;
+    dec->history_count = 0;
 
     eni_mutex_unlock(&dec->lock);
 
