@@ -47,8 +47,7 @@ eni_status_t eni_min_signal_processor_process(eni_min_signal_processor_t *sp,
     if (art.severity > 0.5f) return ENI_ERR_TIMEOUT; /* Drop artifact-contaminated epoch */
 
     /* Emit features event */
-    memset(features_ev, 0, sizeof(*features_ev));
-    features_ev->type = ENI_EVENT_FEATURES;
+    eni_event_init(features_ev, ENI_EVENT_FEATURES, "min.signal");
     features_ev->timestamp = raw_ev->timestamp;
     for (int i = 0; i < ENI_DSP_NUM_BANDS && i < ENI_EVENT_FEATURES_MAX; i++) {
         static const char *band_names[] = {"delta","theta","alpha","beta","gamma"};
