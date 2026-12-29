@@ -404,7 +404,7 @@ class FeedbackController:
     """Feedback controller for stimulation."""
 
     def __init__(self):
-        self._active = False
+        self._active = True
         self._rules = []
 
     def add_rule(self, intent, stim_type, amplitude):
@@ -412,14 +412,23 @@ class FeedbackController:
         self._rules.append({"intent": intent, "stim_type": stim_type, "amplitude": amplitude})
 
     def process(self, decoded_intent):
-        """Process decoded intent and generate feedback."""
+        """Process decoded intent and generate feedback.
+
+        Returns None when no rule matches, or while the controller is
+        stopped: after ``stop()`` no stimulation is returned until
+        ``start()`` is called.
+        """
+        if not self._active:
+            return None
         for rule in self._rules:
             if rule["intent"] == decoded_intent.get("intent"):
                 return {"stim_type": rule["stim_type"], "amplitude": rule["amplitude"]}
         return None
 
     def start(self):
+        """Resume feedback after ``stop()``. A new controller is active."""
         self._active = True
 
     def stop(self):
+        """Stop returning feedback until ``start()`` is called."""
         self._active = False

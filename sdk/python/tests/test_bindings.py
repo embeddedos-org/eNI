@@ -84,6 +84,17 @@ class TestFeedbackController(unittest.TestCase):
         result = fc.process({"intent": "idle"})
         self.assertIsNone(result)
 
+    def test_stop_ends_feedback_until_start(self):
+        from eni.core import FeedbackController
+        fc = FeedbackController()
+        fc.add_rule("attention", "electrical", 0.8)
+        fc.start()
+        fc.stop()
+        self.assertIsNone(fc.process({"intent": "attention"}))
+        fc.start()
+        self.assertEqual(fc.process({"intent": "attention"}),
+                         {"stim_type": "electrical", "amplitude": 0.8})
+
 
 if __name__ == "__main__":
     unittest.main()
