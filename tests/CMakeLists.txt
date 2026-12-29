@@ -312,6 +312,21 @@ endif()
 # Phase 7: World-Class Upgrade Tests
 # ============================================================
 
+# test_onnx_opset: ONNX loader opset version (common/nn). No library builds
+# common/nn/src, so compile the source into the test.
+if(ENI_BUILD_NN)
+    add_executable(eni_test_onnx_opset
+        test_onnx_opset.c
+        ${CMAKE_CURRENT_SOURCE_DIR}/../common/nn/src/onnx_loader.c)
+    target_include_directories(eni_test_onnx_opset PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/../common/nn/include)
+    if(UNIX AND NOT APPLE)
+        target_link_libraries(eni_test_onnx_opset PRIVATE m)
+    endif()
+    add_test(NAME eni_onnx_opset_tests COMMAND eni_test_onnx_opset)
+    set_tests_properties(eni_onnx_opset_tests PROPERTIES LABELS "unit")
+endif()
+
 # JSON parser tests
 add_executable(eni_test_json test_json.c)
 target_link_libraries(eni_test_json PRIVATE eni_common)

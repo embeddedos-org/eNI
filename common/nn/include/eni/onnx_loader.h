@@ -98,7 +98,7 @@ typedef struct {
 typedef struct {
     char                name[ENI_ONNX_MAX_NAME_LEN];
     uint32_t            ir_version;
-    uint32_t            opset_version;
+    uint32_t            opset_version;  /**< Of the default (ai.onnx) domain. */
 
     eni_onnx_layer_t    layers[ENI_ONNX_MAX_LAYERS];
     uint32_t            num_layers;
