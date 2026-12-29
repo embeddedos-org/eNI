@@ -110,7 +110,7 @@ void eni_fw_observability_dump_audit(const eni_fw_observability_t *obs, int last
     for (int i = 0; i < count; i++) {
         int idx = (obs->audit_head + start + i) % ENI_FW_AUDIT_LOG_MAX;
         const eni_fw_audit_entry_t *e = &obs->audit_log[idx];
-        printf("  [%llu.%u] %s from %s → %s\n",
+        printf("  [%llu.%09u] %s from %s → %s\n",
                (unsigned long long)e->timestamp.sec,
                e->timestamp.nsec,
                e->action, e->source,
