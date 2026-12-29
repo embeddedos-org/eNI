@@ -174,6 +174,19 @@ if(ENI_BUILD_DSP)
     set_tests_properties(eni_dsp_tests PROPERTIES LABELS "unit")
 endif()
 
+# test_rls_long_run: RLS filter stability over a long run (common/dsp). No
+# library builds common/dsp/src, so compile the source into the test.
+add_executable(eni_test_rls_long_run
+    test_rls_long_run.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/../common/dsp/src/adaptive_filter.c)
+target_include_directories(eni_test_rls_long_run PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/../common/dsp/include)
+if(UNIX AND NOT APPLE)
+    target_link_libraries(eni_test_rls_long_run PRIVATE m)
+endif()
+add_test(NAME eni_rls_long_run_tests COMMAND eni_test_rls_long_run)
+set_tests_properties(eni_rls_long_run_tests PROPERTIES LABELS "unit")
+
 # test_nn: Neural network inference
 if(ENI_BUILD_NN)
     add_executable(eni_test_nn test_nn.c)

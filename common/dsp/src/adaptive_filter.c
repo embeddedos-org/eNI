@@ -206,9 +206,13 @@ float eni_rls_update(eni_rls_filter_t *f, float input, float desired)
 
     /* Update P = (1/lambda) * (P - k * x^T * P) */
     /* Temp = k * Px^T  (outer product k * (x^T * P) = k * Px^T) */
+    /* P is symmetric: compute one triangle and mirror it. Rounding the two
+     * halves separately leaves an asymmetry that grows by 1/lambda per
+     * sample until the filter diverges. */
     for (uint32_t i = 0; i < N; i++) {
-        for (uint32_t j = 0; j < N; j++) {
+        for (uint32_t j = i; j < N; j++) {
             f->P[i][j] = inv_lambda * (f->P[i][j] - k[i] * Px[j]);
+            f->P[j][i] = f->P[i][j];
         }
     }
 
