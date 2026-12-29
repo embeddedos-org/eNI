@@ -9,45 +9,65 @@
  */
 
 #include "template_provider.h"
+#include <stdlib.h>
 #include <string.h>
 
-/* ---- Provider vtable wrappers ------------------------------------------- */
+/* ---- Provider contract (eni/provider_contract.h) ------------------------ */
 
-static int tpl_vtable_init(void *ctx, const void *config)
+static eni_status_t tpl_prov_init(eni_provider_t *prov, const void *config)
 {
-    return eni_template_init((eni_template_t *)ctx,
-                             (const eni_template_config_t *)config);
+    static const eni_template_config_t defaults = {
+        .num_channels   = ENI_TEMPLATE_MAX_CHANNELS,
+        .sample_rate_hz = ENI_TEMPLATE_SAMPLE_RATE,
+    };
+    eni_template_t *dev = (eni_template_t *)calloc(1, sizeof(*dev));
+    if (!dev) return ENI_ERR_NOMEM;
+    if (eni_template_init(dev, config ? (const eni_template_config_t *)config : &defaults) != 0) {
+        free(dev);
+        return ENI_ERR_CONFIG;
+    }
+    prov->ctx = dev;
+    return ENI_OK;
 }
 
-static int tpl_vtable_connect(void *ctx)
+static eni_status_t tpl_prov_start(eni_provider_t *prov)
 {
-    return eni_template_connect((eni_template_t *)ctx);
+    return eni_template_connect((eni_template_t *)prov->ctx) == 0 ? ENI_OK : ENI_ERR_CONNECT;
 }
 
-static int tpl_vtable_poll(void *ctx, float *samples,
-                           uint32_t *num_channels, uint64_t *timestamp)
+static eni_status_t tpl_prov_poll(eni_provider_t *prov, eni_event_t *ev)
 {
-    return eni_template_poll((eni_template_t *)ctx, samples,
-                             num_channels, timestamp);
+    float samples[ENI_TEMPLATE_MAX_CHANNELS];
+    uint32_t num_channels = 0;
+    /* Return ENI_ERR_TIMEOUT instead when the device has no new data yet. */
+    if (eni_template_poll((eni_template_t *)prov->ctx, samples, &num_channels, NULL) != 0)
+        return ENI_ERR_IO;
+
+    eni_status_t st = eni_event_init(ev, ENI_EVENT_RAW, "template");
+    if (st != ENI_OK) return st;
+    return eni_event_set_raw(ev, (const uint8_t *)samples, num_channels * sizeof(float));
 }
 
-static int tpl_vtable_disconnect(void *ctx)
+static eni_status_t tpl_prov_stop(eni_provider_t *prov)
 {
-    return eni_template_disconnect((eni_template_t *)ctx);
+    return eni_template_disconnect((eni_template_t *)prov->ctx) == 0 ? ENI_OK : ENI_ERR_IO;
 }
 
-static int tpl_vtable_deinit(void *ctx)
+static void tpl_prov_shutdown(eni_provider_t *prov)
 {
-    return eni_template_deinit((eni_template_t *)ctx);
+    if (!prov->ctx) return;
+    eni_template_deinit((eni_template_t *)prov->ctx);
+    free(prov->ctx);
+    prov->ctx = NULL;
 }
 
-static const eni_template_ops_t template_ops = {
-    .init       = tpl_vtable_init,
-    .connect    = tpl_vtable_connect,
-    .poll       = tpl_vtable_poll,
-    .disconnect = tpl_vtable_disconnect,
-    .deinit     = tpl_vtable_deinit,
-    .name       = "template"
+static const eni_provider_ops_t template_ops = {
+    .name     = "template",
+    .init     = tpl_prov_init,
+    .poll     = tpl_prov_poll,
+    .start    = tpl_prov_start,
+    .stop     = tpl_prov_stop,
+    .shutdown = tpl_prov_shutdown,
 };
 
 /* ---- Public API --------------------------------------------------------- */
@@ -149,7 +169,7 @@ int eni_template_deinit(eni_template_t *dev)
     return 0;
 }
 
-const eni_template_ops_t *eni_template_get_ops(void)
+const eni_provider_ops_t *eni_template_get_ops(void)
 {
     return &template_ops;
 }

@@ -15,6 +15,8 @@
 #include <stddef.h>
 #include <stdbool.h>
 
+#include "eni/provider_contract.h"
+
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -43,17 +45,6 @@ typedef struct {
     /* TODO: add device-specific state */
 } eni_template_t;
 
-/** Provider vtable (compatible with eni_provider_ops_t). */
-typedef struct {
-    int (*init)(void *ctx, const void *config);
-    int (*connect)(void *ctx);
-    int (*poll)(void *ctx, float *samples, uint32_t *num_channels,
-                uint64_t *timestamp);
-    int (*disconnect)(void *ctx);
-    int (*deinit)(void *ctx);
-    const char *name;
-} eni_template_ops_t;
-
 /* ---------------------------------------------------------------------------
  * API
  * ------------------------------------------------------------------------ */
@@ -65,8 +56,9 @@ int eni_template_poll(eni_template_t *dev, float *samples,
 int eni_template_disconnect(eni_template_t *dev);
 int eni_template_deinit(eni_template_t *dev);
 
-/** Get the provider ops vtable. */
-const eni_template_ops_t *eni_template_get_ops(void);
+/** Get the ops table to pass to eni_provider_init(), with an eni_template_config_t
+ *  or NULL as the configuration. start() connects and stop() disconnects. */
+const eni_provider_ops_t *eni_template_get_ops(void);
 
 #ifdef __cplusplus
 }
