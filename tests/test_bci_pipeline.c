@@ -5,6 +5,9 @@
 #include <assert.h>
 #include <math.h>
 #include "eeg.h"
+#ifdef ENI_HAS_NEURALINK
+#include "neuralink.h"
+#endif
 #include "eni/dsp.h"
 #include "eni/decoder.h"
 #include "eni/feedback.h"
@@ -104,6 +107,41 @@ static void test_decoder_to_feedback(void) {
     eni_feedback_controller_shutdown(&ctrl);
     PASS("decoder_to_feedback");
 }
+
+#ifdef ENI_HAS_NEURALINK
+/* A threshold must be above 0: with 0 or less every packet is motor_execute,
+ * with NaN every packet is idle. */
+static void test_neuralink_threshold_range(void) {
+    eni_nl_config_t cfg = {0};
+    eni_nl_packet_t weak, strong;
+    char intent[32];
+    memset(&weak, 0, sizeof(weak));
+    weak.channel_count = 1;
+    strong = weak;
+    weak.channel_data[0] = 0.01f;
+    strong.channel_data[0] = 100.0f;
+
+    assert(eni_neuralink_init(&cfg) == 0);
+    assert(eni_neuralink_set_threshold(0.8f) == 0);
+    const float bad[] = { 0.0f, -1.0f, NAN };
+    for (int i = 0; i < 3; i++) {
+        assert(eni_neuralink_set_threshold(bad[i]) == -1);
+        assert(eni_neuralink_decode_intent(&weak, intent, sizeof(intent), NULL) == 0);
+        assert(strcmp(intent, "idle") == 0);
+        assert(eni_neuralink_decode_intent(&strong, intent, sizeof(intent), NULL) == 0);
+        assert(strcmp(intent, "motor_execute") == 0);
+    }
+    eni_neuralink_deinit();
+
+    /* init() replaces a NaN threshold with the default, as it does for 0. */
+    cfg.signal_threshold = NAN;
+    assert(eni_neuralink_init(&cfg) == 0);
+    assert(eni_neuralink_decode_intent(&strong, intent, sizeof(intent), NULL) == 0);
+    assert(strcmp(intent, "motor_execute") == 0);
+    eni_neuralink_deinit();
+    PASS("neuralink_threshold_range");
+}
+#endif
 
 static void test_feedback_nan_confidence_not_triggered(void) {
     /* A NaN confidence is not >= any min_confidence, so it must not
@@ -209,6 +247,9 @@ int main(void) {
     test_eeg_to_dsp();
     test_dsp_to_decoder();
     test_decoder_to_feedback();
+#ifdef ENI_HAS_NEURALINK
+    test_neuralink_threshold_range();
+#endif
     test_feedback_nan_confidence_not_triggered();
     test_full_pipeline();
     printf("\n=== ALL %d TESTS PASSED ===\n", passed);

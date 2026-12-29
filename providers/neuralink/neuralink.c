@@ -25,7 +25,7 @@ int eni_neuralink_init(const eni_nl_config_t *cfg) {
     g_nl.state = ENI_NL_STATE_DISCONNECTED;
     if (g_nl.cfg.channels == 0) g_nl.cfg.channels = 32;
     if (g_nl.cfg.sample_rate == 0) g_nl.cfg.sample_rate = ENI_NEURALINK_SAMPLE_RATE;
-    if (g_nl.cfg.signal_threshold <= 0) g_nl.cfg.signal_threshold = 0.5f;
+    if (!(g_nl.cfg.signal_threshold > 0)) g_nl.cfg.signal_threshold = 0.5f;
     if (g_nl.cfg.bandpass_low_hz <= 0) g_nl.cfg.bandpass_low_hz = 0.5f;
     if (g_nl.cfg.bandpass_high_hz <= 0) g_nl.cfg.bandpass_high_hz = 300.0f;
     if (g_nl.cfg.notch_freq_hz <= 0) g_nl.cfg.notch_freq_hz = 60.0f;
@@ -146,6 +146,8 @@ int eni_neuralink_calibrate(uint32_t duration_ms) {
 
 int eni_neuralink_set_threshold(float threshold) {
     if (!g_nl.initialized) return -1;
+    /* Also refuses NaN, which no energy compares greater than. */
+    if (!(threshold > 0.0f)) return -1;
     g_nl.cfg.signal_threshold = threshold;
     return 0;
 }
