@@ -4,6 +4,7 @@
 
 #include "stimulator_sim.h"
 #include "eni/log.h"
+#include <stdlib.h>
 #include <string.h>
 
 typedef struct {
@@ -11,12 +12,11 @@ typedef struct {
     eni_stim_params_t last_params;
 } stim_sim_ctx_t;
 
-static stim_sim_ctx_t g_stim_sim;
-
 static eni_status_t sim_init(eni_stimulator_t *stim, const void *config) {
     (void)config;
-    memset(&g_stim_sim, 0, sizeof(g_stim_sim));
-    stim->ctx = &g_stim_sim;
+    if (!stim) return ENI_ERR_INVALID;
+    stim->ctx = calloc(1, sizeof(stim_sim_ctx_t));
+    if (!stim->ctx) return ENI_ERR_NOMEM;
     stim->supported_types = (1u << ENI_STIM_VISUAL) | (1u << ENI_STIM_AUDITORY) |
                             (1u << ENI_STIM_HAPTIC) | (1u << ENI_STIM_NEURAL) |
                             (1u << ENI_STIM_TACS) | (1u << ENI_STIM_TDCS);
@@ -24,7 +24,7 @@ static eni_status_t sim_init(eni_stimulator_t *stim, const void *config) {
 }
 
 static eni_status_t sim_stimulate(eni_stimulator_t *stim, const eni_stim_params_t *params) {
-    if (!stim || !params) return ENI_ERR_INVALID;
+    if (!stim || !stim->ctx || !params) return ENI_ERR_INVALID;
     stim_sim_ctx_t *ctx = (stim_sim_ctx_t *)stim->ctx;
     ctx->last_params = *params;
     ctx->status.active = true;
@@ -43,7 +43,7 @@ static eni_status_t sim_stimulate(eni_stimulator_t *stim, const eni_stim_params_
 }
 
 static eni_status_t sim_stop(eni_stimulator_t *stim) {
-    if (!stim) return ENI_ERR_INVALID;
+    if (!stim || !stim->ctx) return ENI_ERR_INVALID;
     stim_sim_ctx_t *ctx = (stim_sim_ctx_t *)stim->ctx;
     ctx->status.active = false;
     stim->active = false;
@@ -51,15 +51,17 @@ static eni_status_t sim_stop(eni_stimulator_t *stim) {
 }
 
 static eni_status_t sim_get_status(eni_stimulator_t *stim, eni_stim_status_t *status) {
-    if (!stim || !status) return ENI_ERR_INVALID;
+    if (!stim || !stim->ctx || !status) return ENI_ERR_INVALID;
     stim_sim_ctx_t *ctx = (stim_sim_ctx_t *)stim->ctx;
     *status = ctx->status;
     return ENI_OK;
 }
 
 static void sim_shutdown(eni_stimulator_t *stim) {
-    if (stim) { stim->active = false; stim->ctx = NULL; }
-    memset(&g_stim_sim, 0, sizeof(g_stim_sim));
+    if (!stim) return;
+    free(stim->ctx);
+    stim->ctx = NULL;
+    stim->active = false;
 }
 
 const eni_stimulator_ops_t eni_stimulator_sim_ops = {
