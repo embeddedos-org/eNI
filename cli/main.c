@@ -569,6 +569,13 @@ int main(int argc, char *argv[])
 
     const char *cmd = argv[1];
 
+    /* These take no arguments; run-min and run-fw check theirs below. */
+    if (argc > 2 && (strcmp(cmd, "version") == 0 || strcmp(cmd, "help") == 0 ||
+                     strcmp(cmd, "info") == 0)) {
+        fprintf(stderr, "error: %s takes no arguments: %s\n", cmd, argv[2]);
+        return CLI_EXIT_USAGE;
+    }
+
     if (strcmp(cmd, "version") == 0) {
         printf("ENI v%s\n", ENI_VERSION_STRING);
         return 0;
@@ -586,7 +593,7 @@ int main(int argc, char *argv[])
     if (strcmp(cmd, "run-min") != 0 && strcmp(cmd, "run-fw") != 0) {
         fprintf(stderr, "Unknown command: %s\n", cmd);
         print_usage();
-        return 1;
+        return CLI_EXIT_USAGE;
     }
 
     cli_opts_t opts;

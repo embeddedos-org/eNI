@@ -493,6 +493,15 @@ if(ENI_BUILD_CLI)
     eni_add_cli_test(eni_cli_rejects_unknown_option
         ARGS "run-min --bogus" EXPECT_EXIT nonzero
         REQUIRE "unknown option: --bogus" FORBID "${ENI_CLI_NO_RUN}")
+    foreach(cmd info version help)
+        eni_add_cli_test(eni_cli_${cmd}_rejects_arguments
+            ARGS "${cmd} --bogus" EXPECT_EXIT nonzero
+            REQUIRE "${cmd} takes no arguments: --bogus" FORBID "ENI v[0-9]")
+    endforeach()
+    # Every usage error exits with 2; 1 is for a run that failed.
+    eni_add_cli_test(eni_cli_unknown_command_is_usage_error
+        ARGS "bogus" EXPECT_EXIT 2
+        REQUIRE "Unknown command: bogus")
     eni_add_cli_test(eni_cli_run_min_rejects_model
         ARGS "run-min --model=model.bin" EXPECT_EXIT nonzero
         REQUIRE "run-min does not support --model" FORBID "${ENI_CLI_NO_RUN}")

@@ -2,7 +2,7 @@
 #
 #   -DENI_CLI=<path>          CLI binary
 #   -DCLI_ARGS="<args>"       space-separated arguments
-#   -DEXPECT_EXIT=zero|nonzero
+#   -DEXPECT_EXIT=zero|nonzero|<code>
 #   -DREQUIRE=<regex>         must match (optional)
 #   -DFORBID=<regex>          must not match (optional)
 #   -DPOSITIVE=<regex>        first capture group must be an integer > 0 (optional)
@@ -30,8 +30,12 @@ elseif(EXPECT_EXIT STREQUAL "nonzero")
     if(rc STREQUAL "0" OR NOT rc MATCHES "^[0-9]+$")
         string(APPEND errors "expected a nonzero exit code, got '${rc}'\n")
     endif()
+elseif(EXPECT_EXIT MATCHES "^[0-9]+$")
+    if(NOT rc STREQUAL EXPECT_EXIT)
+        string(APPEND errors "expected exit ${EXPECT_EXIT}, got '${rc}'\n")
+    endif()
 else()
-    message(FATAL_ERROR "cli_check.cmake: EXPECT_EXIT must be zero or nonzero")
+    message(FATAL_ERROR "cli_check.cmake: EXPECT_EXIT must be zero, nonzero or a number")
 endif()
 
 if(DEFINED REQUIRE AND NOT out MATCHES "${REQUIRE}")
