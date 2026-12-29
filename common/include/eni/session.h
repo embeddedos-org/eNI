@@ -23,6 +23,12 @@ typedef enum {
     ENI_SESSION_ERROR,
 } eni_session_state_t;
 
+/* Called after each state change, on the thread that made it. The session is
+ * not locked during the call, so the callback may use the functions below.
+ *
+ * If several threads change the state, callbacks can overlap and arrive out of
+ * order, and one can still be running after eni_session_stop() returns on
+ * another thread. Keep user_data valid until those calls have returned. */
 typedef void (*eni_session_state_cb_t)(eni_session_state_t old_state,
                                         eni_session_state_t new_state,
                                         void *user_data);

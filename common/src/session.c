@@ -7,13 +7,32 @@
 
 static uint32_t s_session_counter = 0;
 
-static void transition(eni_session_t *session, eni_session_state_t new_state)
+typedef struct {
+    eni_session_state_t    old_state;
+    eni_session_state_t    new_state;
+    eni_session_state_cb_t callback;
+    void                  *callback_data;
+} session_change_t;
+
+/* Change the state. Call with the lock held, then release it and pass the
+ * result to notify(). */
+static session_change_t transition(eni_session_t *session, eni_session_state_t new_state)
 {
-    eni_session_state_t old = session->state;
+    session_change_t change = {
+        session->state, new_state, session->state_callback, session->callback_data
+    };
     session->state = new_state;
-    if (session->state_callback)
-        session->state_callback(old, new_state, session->callback_data);
-    ENI_LOG_INFO("session", "state: %d -> %d (session %u)", old, new_state, session->id);
+    ENI_LOG_INFO("session", "state: %d -> %d (session %u)",
+                 change.old_state, new_state, session->id);
+    return change;
+}
+
+/* Tell the application. Call without the lock: the callback may use the
+ * session functions, which take it. */
+static void notify(const session_change_t *change)
+{
+    if (change->callback)
+        change->callback(change->old_state, change->new_state, change->callback_data);
 }
 
 eni_status_t eni_session_init(eni_session_t *session)
@@ -104,8 +123,9 @@ eni_status_t eni_session_start_calibration(eni_session_t *session)
         return ENI_ERR_RUNTIME;
     }
     session->start_time_ms = eni_platform_monotonic_ms();
-    transition(session, ENI_SESSION_CALIBRATING);
+    session_change_t change = transition(session, ENI_SESSION_CALIBRATING);
     eni_mutex_unlock(&session->lock);
+    notify(&change);
     return ENI_OK;
 }
 
@@ -119,8 +139,9 @@ eni_status_t eni_session_start(eni_session_t *session)
     }
     if (session->state == ENI_SESSION_IDLE)
         session->start_time_ms = eni_platform_monotonic_ms();
-    transition(session, ENI_SESSION_RUNNING);
+    session_change_t change = transition(session, ENI_SESSION_RUNNING);
     eni_mutex_unlock(&session->lock);
+    notify(&change);
     return ENI_OK;
 }
 
@@ -133,8 +154,9 @@ eni_status_t eni_session_pause(eni_session_t *session)
         return ENI_ERR_RUNTIME;
     }
     session->elapsed_ms += eni_platform_monotonic_ms() - session->start_time_ms;
-    transition(session, ENI_SESSION_PAUSED);
+    session_change_t change = transition(session, ENI_SESSION_PAUSED);
     eni_mutex_unlock(&session->lock);
+    notify(&change);
     return ENI_OK;
 }
 
@@ -147,8 +169,9 @@ eni_status_t eni_session_resume(eni_session_t *session)
         return ENI_ERR_RUNTIME;
     }
     session->start_time_ms = eni_platform_monotonic_ms();
-    transition(session, ENI_SESSION_RUNNING);
+    session_change_t change = transition(session, ENI_SESSION_RUNNING);
     eni_mutex_unlock(&session->lock);
+    notify(&change);
     return ENI_OK;
 }
 
@@ -158,8 +181,9 @@ eni_status_t eni_session_stop(eni_session_t *session)
     eni_mutex_lock(&session->lock);
     if (session->state == ENI_SESSION_RUNNING)
         session->elapsed_ms += eni_platform_monotonic_ms() - session->start_time_ms;
-    transition(session, ENI_SESSION_STOPPED);
+    session_change_t change = transition(session, ENI_SESSION_STOPPED);
     eni_mutex_unlock(&session->lock);
+    notify(&change);
     return ENI_OK;
 }
 
