@@ -330,9 +330,9 @@ class Decoder:
         "relax",
     ]
 
-    def __init__(self, decoder_type="energy", labels=None):
+    def __init__(self, decoder_type="energy", labels=None, sample_rate=256):
         self.decoder_type = decoder_type
-        self._dsp = DSPPipeline()
+        self._dsp = DSPPipeline(sample_rate=sample_rate)
         self._model = NNModel()
         self._labels = labels or self.DEFAULT_LABELS
 
@@ -346,7 +346,8 @@ class Decoder:
             4. Map output index to intent label with confidence
 
         Args:
-            samples: 1-D array-like of raw EEG samples.
+            samples: 1-D array-like of raw EEG samples, taken at the
+                ``sample_rate`` given to the constructor.
 
         Returns:
             Dict with:
