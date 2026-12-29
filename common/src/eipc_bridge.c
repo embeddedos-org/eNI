@@ -98,10 +98,13 @@ eni_status_t eni_eipc_bridge_poll_ack(eni_eipc_bridge_t *bridge)
 
     eipc_message_t msg;
     eipc_status_t st = eipc_client_receive(&bridge->client, &msg);
-    if (st == EIPC_OK) {
-        bridge->ack_count++;
+    if (st != EIPC_OK) {
+        ENI_LOG_ERROR("eipc_bridge", "receive failed: %d", st);
+        bridge->error_count++;
+        return ENI_ERR_RUNTIME;
     }
 
+    bridge->ack_count++;
     return ENI_OK;
 }
 
