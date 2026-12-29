@@ -45,7 +45,7 @@ target_include_directories(eni_providers PUBLIC ${PROVIDER_INCLUDES})
 target_compile_definitions(eni_providers PUBLIC ${PROVIDER_DEFINITIONS})
 target_link_libraries(eni_providers PUBLIC eni_common)
 
-if(UNIX AND NOT APPLE)
+if(NOT WIN32 AND NOT APPLE)
     target_link_libraries(eni_providers PRIVATE m)
 endif()
 
