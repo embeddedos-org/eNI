@@ -30,6 +30,8 @@ typedef struct {
     uint16_t               port;
     eni_stream_compress_t  compression;
     uint32_t               buffer_size;
+    /* Unsent packets to queue before eni_stream_send() refuses more. 0 means
+     * half the ring; the most is the whole ring, ENI_STREAM_RING_CAPACITY. */
     uint32_t               max_backpressure;
     int                    auto_reconnect;
 } eni_stream_config_t;

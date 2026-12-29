@@ -51,6 +51,8 @@ eni_stream_status_t eni_stream_init(eni_stream_session_t *session, const eni_str
 
     if (session->config.buffer_size == 0) session->config.buffer_size = ENI_STREAM_MAX_PACKET_SIZE;
     if (session->config.max_backpressure == 0) session->config.max_backpressure = ENI_STREAM_RING_CAPACITY / 2;
+    /* More than the ring holds would overwrite packets that are still queued */
+    if (session->config.max_backpressure > ENI_STREAM_RING_CAPACITY) session->config.max_backpressure = ENI_STREAM_RING_CAPACITY;
 
     session->initialized = 1;
     return ENI_STREAM_OK;
