@@ -33,24 +33,17 @@ void eni_decoder_shutdown(eni_decoder_t *dec) {
 }
 
 /* === Energy Decoder === */
-typedef struct {
-    float threshold;
-} energy_ctx_t;
-
 static eni_status_t energy_init(eni_decoder_t *dec, const eni_decoder_config_t *cfg) {
-    static energy_ctx_t ctx;
-    ctx.threshold = (cfg && cfg->confidence_threshold > 0) ? cfg->confidence_threshold : 0.5f;
-    dec->ctx = &ctx;
+    dec->state.threshold = (cfg && cfg->confidence_threshold > 0) ? cfg->confidence_threshold : 0.5f;
     return ENI_OK;
 }
 
 static eni_status_t energy_decode(eni_decoder_t *dec, const eni_dsp_features_t *features,
                                   eni_decode_result_t *result) {
-    energy_ctx_t *ctx = (energy_ctx_t *)dec->ctx;
     memset(result, 0, sizeof(*result));
 
     float energy = sqrtf(features->total_power);
-    float t = ctx->threshold;
+    float t = dec->state.threshold;
 
     static const struct { const char *name; float mult; float conf; } classes[] = {
         {"motor_execute", 4.0f, 0.92f},
@@ -72,7 +65,7 @@ static eni_status_t energy_decode(eni_decoder_t *dec, const eni_dsp_features_t *
     return ENI_OK;
 }
 
-static void energy_shutdown(eni_decoder_t *dec) { dec->ctx = NULL; }
+static void energy_shutdown(eni_decoder_t *dec) { (void)dec; }
 
 const eni_decoder_ops_t eni_decoder_energy_ops = {
     .name = "energy",
@@ -85,7 +78,6 @@ const eni_decoder_ops_t eni_decoder_energy_ops = {
 typedef struct {
     eni_nn_model_t model;
     int            loaded;
-    int            num_classes;
 } nn_ctx_t;
 
 static nn_ctx_t g_nn_ctx;
@@ -99,9 +91,9 @@ static const char *nn_class_labels[] = {
 
 static eni_status_t nn_init(eni_decoder_t *dec, const eni_decoder_config_t *cfg) {
     memset(&g_nn_ctx, 0, sizeof(g_nn_ctx));
-    g_nn_ctx.num_classes = (cfg && cfg->num_classes > 0) ? cfg->num_classes : 4;
-    if (g_nn_ctx.num_classes > ENI_DECODE_MAX_CLASSES)
-        g_nn_ctx.num_classes = ENI_DECODE_MAX_CLASSES;
+    dec->state.num_classes = (cfg && cfg->num_classes > 0) ? cfg->num_classes : 4;
+    if (dec->state.num_classes > ENI_DECODE_MAX_CLASSES)
+        dec->state.num_classes = ENI_DECODE_MAX_CLASSES;
     dec->ctx = &g_nn_ctx;
     return ENI_OK;
 }
@@ -109,6 +101,7 @@ static eni_status_t nn_init(eni_decoder_t *dec, const eni_decoder_config_t *cfg)
 static eni_status_t nn_decode(eni_decoder_t *dec, const eni_dsp_features_t *features,
                               eni_decode_result_t *result) {
     nn_ctx_t *ctx = (nn_ctx_t *)dec->ctx;
+    const int num_classes = dec->state.num_classes;
     memset(result, 0, sizeof(*result));
 
     float input[ENI_DSP_NUM_BANDS + 5];
@@ -123,24 +116,24 @@ static eni_status_t nn_decode(eni_decoder_t *dec, const eni_dsp_features_t *feat
     memset(output, 0, sizeof(output));
 
     if (ctx->loaded) {
-        eni_nn_forward(&ctx->model, input, output, ctx->num_classes);
+        eni_nn_forward(&ctx->model, input, output, num_classes);
     } else {
         /* Fallback: simple heuristic when no model loaded */
         float alpha_ratio = (features->total_power > 1e-10f)
             ? features->band_power[2] / features->total_power : 0.0f;
         output[0] = alpha_ratio;       /* idle */
         output[1] = 1.0f - alpha_ratio; /* attention */
-        if (ctx->num_classes > 2) output[2] = features->hjorth_mobility * 0.5f;
-        if (ctx->num_classes > 3) output[3] = features->hjorth_activity * 0.01f;
+        if (num_classes > 2) output[2] = features->hjorth_mobility * 0.5f;
+        if (num_classes > 3) output[3] = features->hjorth_activity * 0.01f;
         /* Normalize */
         float sum = 0;
-        for (int i = 0; i < ctx->num_classes; i++) sum += output[i];
-        if (sum > 0) for (int i = 0; i < ctx->num_classes; i++) output[i] /= sum;
+        for (int i = 0; i < num_classes; i++) sum += output[i];
+        if (sum > 0) for (int i = 0; i < num_classes; i++) output[i] /= sum;
     }
 
-    result->count = ctx->num_classes;
+    result->count = num_classes;
     float best_conf = -1.0f;
-    for (int i = 0; i < ctx->num_classes; i++) {
+    for (int i = 0; i < num_classes; i++) {
         int label_idx = i < 16 ? i : 0;
         strncpy(result->intents[i].name, nn_class_labels[label_idx], ENI_EVENT_INTENT_MAX - 1);
         result->intents[i].confidence = output[i];
@@ -150,7 +143,7 @@ static eni_status_t nn_decode(eni_decoder_t *dec, const eni_dsp_features_t *feat
 }
 
 static void nn_shutdown(eni_decoder_t *dec) {
-    (void)dec;
+    dec->state.num_classes = 0;
     memset(&g_nn_ctx, 0, sizeof(g_nn_ctx));
 }
 

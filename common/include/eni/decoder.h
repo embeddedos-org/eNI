@@ -36,6 +36,10 @@ struct eni_decoder_s {
     char                    name[64];
     const eni_decoder_ops_t *ops;
     void                    *ctx;
+    union {                          /* settings of a built-in decoder */
+        float threshold;             /* energy */
+        int   num_classes;           /* nn */
+    } state;
 };
 
 /* Built-in decoders */
