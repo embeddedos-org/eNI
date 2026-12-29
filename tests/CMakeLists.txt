@@ -174,6 +174,17 @@ if(ENI_BUILD_DSP)
     set_tests_properties(eni_dsp_tests PROPERTIES LABELS "unit")
 endif()
 
+# test_sim_realtime: wall-clock pacing of the simulation
+if(TARGET eni_sim)
+    add_executable(eni_test_sim_realtime test_sim_realtime.c)
+    target_link_libraries(eni_test_sim_realtime PRIVATE eni_sim eni_platform)
+    if(UNIX AND NOT APPLE)
+        target_link_libraries(eni_test_sim_realtime PRIVATE m)
+    endif()
+    add_test(NAME eni_sim_realtime_tests COMMAND eni_test_sim_realtime)
+    set_tests_properties(eni_sim_realtime_tests PROPERTIES LABELS "unit")
+endif()
+
 # test_nn: Neural network inference
 if(ENI_BUILD_NN)
     add_executable(eni_test_nn test_nn.c)

@@ -6,6 +6,7 @@
  */
 
 #include "eni/sim.h"
+#include "eni_platform/platform.h"
 #include <string.h>
 
 /* ---- Public API --------------------------------------------------------- */
@@ -48,15 +49,30 @@ int eni_sim_step(eni_sim_env_t *env)
     return 0;
 }
 
+/* ENI_SIM_CLOCK_REALTIME: wait until the wall clock has caught up with the
+ * given number of steps. Measured from the start of the run, so that rounding
+ * and late wake-ups do not add up. */
+static void sim_pace(const eni_sim_env_t *env, uint64_t start_ms, uint32_t steps)
+{
+    uint64_t due_ms = (uint64_t)steps * 1000ULL / env->sample_rate_hz;
+    uint64_t elapsed_ms = eni_platform_monotonic_ms() - start_ms;
+    if (due_ms > elapsed_ms)
+        eni_platform_sleep_ms((uint32_t)(due_ms - elapsed_ms));
+}
+
 int eni_sim_run(eni_sim_env_t *env, uint32_t num_steps)
 {
     if (!env) return -1;
     if (!env->initialised) return -3;
 
+    bool realtime = (env->clock_mode == ENI_SIM_CLOCK_REALTIME);
+    uint64_t start_ms = realtime ? eni_platform_monotonic_ms() : 0;
+
     env->running = true;
     for (uint32_t i = 0; i < num_steps && env->running; i++) {
         int rc = eni_sim_step(env);
         if (rc != 0) return rc;
+        if (realtime) sim_pace(env, start_ms, i + 1);
     }
     env->running = false;
     return 0;
