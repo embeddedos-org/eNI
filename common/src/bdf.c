@@ -73,7 +73,11 @@ eni_status_t eni_bdf_open(eni_bdf_file_t *bdf, const char *path)
 
     char buf[81];
     /* BDF: 0xFF + "BIOSEMI" (8 bytes) */
-    fread(buf, 1, 8, bdf->fp);
+    if (fread(buf, 1, 8, bdf->fp) != 8 || memcmp(buf, "\xFF" "BIOSEMI", 8) != 0) {
+        fclose(bdf->fp);
+        bdf->fp = NULL;
+        return ENI_ERR_CONFIG;
+    }
     bdf_read_fixed(bdf->fp, bdf->header.patient, sizeof(bdf->header.patient), 80);
     bdf_read_fixed(bdf->fp, bdf->header.recording, sizeof(bdf->header.recording), 80);
     bdf_read_fixed(bdf->fp, bdf->header.start_date, sizeof(bdf->header.start_date), 8);
