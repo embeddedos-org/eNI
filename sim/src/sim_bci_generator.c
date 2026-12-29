@@ -58,7 +58,7 @@ static float compute_modulation(const eni_sim_bci_gen_t *gen,
 
     for (uint32_t i = 0; i < gen->num_events; i++) {
         const eni_sim_bci_event_t *ev = &gen->events[i];
-        if (t >= ev->start_tick && t < ev->start_tick + ev->duration_ticks) {
+        if (t >= ev->start_tick && t - ev->start_tick < ev->duration_ticks) {
             float strength = ev->strength;
 
             /* Simple contralateral model:
