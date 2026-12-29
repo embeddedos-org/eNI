@@ -66,6 +66,8 @@ typedef struct {
     uint32_t head;                          /**< Ring write index. */
     uint32_t count;                         /**< Samples seen. */
     uint32_t artifact_count;
+    float   clean[2];                       /**< Last two unflagged samples, newest first. */
+    uint32_t clean_count;                   /**< Valid entries in clean (0..2). */
 } eni_artifact_chan_state_t;
 
 /** Artifact removal engine (stack-allocated). */

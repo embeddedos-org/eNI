@@ -340,6 +340,39 @@ static void test_interp_ratio(void)
     PASS("interp_ratio");
 }
 
+/* A blink lasts many samples. Each of them is corrected toward the last
+ * clean samples (100), not toward the artifact samples before it, which left
+ * everything from the third sample on at 500. */
+static void test_long_artifact_corrected(void)
+{
+    eni_artifact_config_t cfg;
+    eni_artifact_engine_t eng;
+    config_fixed(&cfg, 1e6f, 30.0f, 0.0f);
+    cfg.channels[0].interp_ratio = 1.0f;
+    CHECK(eni_artifact_init(&eng, &cfg) == 0);
+
+    float x = 100.0f;
+    eni_artifact_flag_t f;
+    CHECK(settle_then(&eng, 100.0f, 63, &x, &f) == 0);
+    for (uint32_t i = 0; i < 10; i++) {
+        x = 500.0f;
+        CHECK(eni_artifact_process(&eng, &x, 1, &f) == 0);
+        CHECK(f == ENI_ARTIFACT_BLINK);
+        if (!(fabsf(x - 100.0f) <= 0.01f)) {
+            printf("[FAIL] blink sample %u corrected to %f, want 100\n", i + 1, (double)x);
+            CHECK(0);
+        }
+    }
+
+    /* The signal after the blink passes through again. */
+    x = 100.0f;
+    cfg.channels[0].blink_threshold = 1000.0f;
+    eng.config = cfg;
+    CHECK(eni_artifact_process(&eng, &x, 1, &f) == 0);
+    CHECK(f == ENI_ARTIFACT_NONE && x == 100.0f);
+    PASS("long_artifact_corrected");
+}
+
 /* Fewer than 3 samples in the window: no neighbours to interpolate from,
  * so a flagged sample is replaced by the window mean. */
 static void test_early_artifact_uses_mean(void)
@@ -519,6 +552,7 @@ int main(void)
     test_uninitialised_engine_refused();
     test_detectors_in_isolation();
     test_interp_ratio();
+    test_long_artifact_corrected();
     test_early_artifact_uses_mean();
     test_channel_count_and_disabled_channel();
     test_detect_functions();
