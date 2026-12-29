@@ -317,9 +317,7 @@ int eni_eeg_check_impedance(float *impedance_out, int max_channels) {
     /* No device behind this provider measures impedance. Report "not
      * measured" (NaN) instead of the invented 5.0–9.5 kOhm values this
      * used to return, including with nothing connected. */
-    int count = (int)g_eeg.cfg.channels;
-    if (count > max_channels) count = max_channels;
-    for (int i = 0; i < count; i++)
+    for (int i = 0; i < max_channels; i++)
         impedance_out[i] = NAN;
     return -1;
 }
