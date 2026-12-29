@@ -112,7 +112,10 @@ static float adapt_intensity(eni_fw_feedback_rule_t *rule, float confidence)
     /* Clamp to valid range */
     if (intensity < 0.1f) intensity = 0.1f;
     if (intensity > 1.0f) intensity = 1.0f;
-    rule->current_intensity = intensity;
+    /* Fatigue counts stimulations, not attempts: evaluate() stores that
+     * intensity once the stimulation has passed the safety check. */
+    if (rule->adapt_mode != ENI_FW_ADAPT_FATIGUE)
+        rule->current_intensity = intensity;
     return intensity;
 }
 
@@ -153,7 +156,8 @@ eni_status_t eni_fw_feedback_evaluate(eni_fw_feedback_t *fb,
     }
 
     /* Adapt intensity */
-    float intensity = adapt_intensity(matched, confidence) * fb->global_intensity;
+    float rule_intensity = adapt_intensity(matched, confidence);
+    float intensity = rule_intensity * fb->global_intensity;
 
     /* Build stimulation params with adapted intensity */
     eni_stim_params_t adapted_params = matched->response;
@@ -180,6 +184,7 @@ eni_status_t eni_fw_feedback_evaluate(eni_fw_feedback_t *fb,
     eni_stim_safety_record(&fb->safety, current_time_ms);
     matched->trigger_count++;
     fb->stimulations_delivered++;
+    matched->current_intensity = rule_intensity;
 
     /* Build feedback event */
     eni_event_init(feedback_ev, ENI_EVENT_FEEDBACK, "fw.feedback");
