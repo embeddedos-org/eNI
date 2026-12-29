@@ -49,4 +49,10 @@ if(UNIX AND NOT APPLE)
     target_link_libraries(eni_providers PRIVATE m)
 endif()
 
+# generic.c uses Winsock. Its #pragma comment(lib) works with MSVC only, not
+# with MinGW.
+if(WIN32 AND ENI_PROVIDER_GENERIC)
+    target_link_libraries(eni_providers PRIVATE ws2_32)
+endif()
+
 message(STATUS "  Providers: simulator=${ENI_PROVIDER_SIMULATOR} generic=${ENI_PROVIDER_GENERIC} neuralink=${ENI_PROVIDER_NEURALINK} eeg=${ENI_PROVIDER_EEG} stim_sim=${ENI_PROVIDER_STIMULATOR_SIM}")
