@@ -92,12 +92,12 @@ ctest --test-dir build -R eni_json_tests
 
 | Option | Default | Description |
 |--------|---------|-------------|
-| `ENI_BUILD_DSP` | OFF | Digital signal processing |
-| `ENI_BUILD_NN` | OFF | Neural network inference |
-| `ENI_BUILD_DECODER` | OFF | Neural decoders |
-| `ENI_BUILD_STIMULATOR` | OFF | Stimulation & feedback |
-| `ENI_BUILD_DATA_FORMATS` | OFF | EDF+/BDF+/XDF/ENI I/O |
-| `ENI_BUILD_SESSION` | OFF | Session/calibration/profiles |
+| `ENI_BUILD_DSP` | ON | Digital signal processing |
+| `ENI_BUILD_NN` | ON | Neural network inference |
+| `ENI_BUILD_DECODER` | ON | Neural decoders |
+| `ENI_BUILD_STIMULATOR` | ON | Stimulation & feedback |
+| `ENI_BUILD_DATA_FORMATS` | ON | EDF+/BDF+/XDF/ENI I/O |
+| `ENI_BUILD_SESSION` | ON | Session/calibration/profiles |
 | `ENI_BUILD_TESTS` | OFF | Test suite |
 
 ### Platform Selection
@@ -113,8 +113,8 @@ ctest --test-dir build -R eni_json_tests
 
 | Option | Default | Description |
 |--------|---------|-------------|
-| `ENI_PROVIDER_EEG` | OFF | Simulated EEG provider (synthetic data; no hardware attached) |
-| `ENI_PROVIDER_STIMULATOR_SIM` | OFF | Simulated stimulator |
+| `ENI_PROVIDER_EEG` | ON | Simulated EEG provider (synthetic data; no hardware attached) |
+| `ENI_PROVIDER_STIMULATOR_SIM` | ON | Simulated stimulator |
 
 ## Cross-Compilation
 

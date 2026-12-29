@@ -134,12 +134,12 @@ eni_recorder_destroy(&rec);
 
 | Option | Default | Description |
 |--------|---------|-------------|
-| `ENI_BUILD_DSP` | OFF | Enable DSP signal processing |
-| `ENI_BUILD_NN` | OFF | Enable neural network inference |
-| `ENI_BUILD_DECODER` | OFF | Enable neural decoder |
-| `ENI_BUILD_STIMULATOR` | OFF | Enable stimulation/feedback |
-| `ENI_BUILD_DATA_FORMATS` | OFF | Enable EDF+/BDF+/XDF/ENI format I/O |
-| `ENI_BUILD_SESSION` | OFF | Enable session/calibration/profile |
+| `ENI_BUILD_DSP` | ON | Enable DSP signal processing |
+| `ENI_BUILD_NN` | ON | Enable neural network inference |
+| `ENI_BUILD_DECODER` | ON | Enable neural decoder |
+| `ENI_BUILD_STIMULATOR` | ON | Enable stimulation/feedback |
+| `ENI_BUILD_DATA_FORMATS` | ON | Enable EDF+/BDF+/XDF/ENI format I/O |
+| `ENI_BUILD_SESSION` | ON | Enable session/calibration/profile |
 | `ENI_BUILD_TESTS` | OFF | Build test suite |
 | `ENI_PLATFORM_LINUX` | auto | Force Linux platform |
 | `ENI_PLATFORM_MACOS` | auto | Force macOS platform |
