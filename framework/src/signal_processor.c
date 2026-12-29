@@ -193,7 +193,10 @@ eni_status_t eni_fw_signal_processor_process(eni_fw_signal_processor_t *sp,
             sp->epochs[channel].count,
             sp->artifact_threshold);
 
-        if (art.severity > sp->artifact_threshold) {
+        /* severity is a 0..1 score; artifact_threshold is the amplitude
+         * the detector already used. Reject at the same cutoff as the
+         * min signal processor. */
+        if (art.severity > 0.5f) {
             sp->artifacts_rejected++;
             eni_dsp_epoch_reset(&sp->epochs[channel]);
             eni_mutex_unlock(&sp->lock);

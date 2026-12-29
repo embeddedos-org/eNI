@@ -8,6 +8,9 @@
 #include "eni_fw/stream_bus.h"
 #include "eni_fw/router.h"
 #include "eni_fw/feedback.h"
+#ifdef ENI_HAS_DSP
+#include "eni_fw/signal_processor.h"
+#endif
 #include <math.h>
 
 static int tests_run = 0, tests_passed = 0, tests_failed = 0;
@@ -52,6 +55,42 @@ static void test_router_classify(void)
     PASS();
 }
 
+#ifdef ENI_HAS_DSP
+/* The processor holds 256 channels of epochs and filter state: keep it off
+ * the stack. */
+static eni_fw_signal_processor_t g_sp;
+
+/* artifact_threshold is an amplitude (it is what eni_dsp_artifact_detect()
+ * compares |x| against); a 1000-unit spike in an epoch with threshold 100
+ * trips the blink, muscle and movement detectors (severity 1.0) and must
+ * be rejected. A clean 10-unit sine must not be. */
+static void test_fw_sp_rejects_artifact_epoch(void)
+{
+    TEST(fw_sp_rejects_artifact_epoch);
+    float epoch[64];
+    eni_dsp_features_t feat;
+
+    if (eni_fw_signal_processor_init(&g_sp, 1, 64, 256, 100.0f) != ENI_OK) {
+        FAIL("init failed"); return;
+    }
+    for (int i = 0; i < 64; i++) epoch[i] = 10.0f * sinf(2.0f * 3.14159265f * 10.0f * (float)i / 256.0f);
+    eni_status_t clean_rc = eni_fw_signal_processor_process(&g_sp, epoch, 64, 0, &feat);
+    epoch[32] = 1000.0f;
+    eni_status_t spike_rc = eni_fw_signal_processor_process(&g_sp, epoch, 64, 0, &feat);
+    uint64_t rejected = g_sp.artifacts_rejected;
+    eni_fw_signal_processor_shutdown(&g_sp);
+
+    if (clean_rc != ENI_OK) { FAIL("clean epoch should produce features"); return; }
+    if (spike_rc != ENI_ERR_RUNTIME || rejected != 1) {
+        printf("spike rc=%s artifacts_rejected=%llu ", eni_status_str(spike_rc),
+               (unsigned long long)rejected);
+        FAIL("artifact epoch should be rejected");
+        return;
+    }
+    PASS();
+}
+#endif
+
 static void test_fw_feedback_init_nan_max(void)
 {
     TEST(fw_feedback_init_nan_max);
@@ -71,6 +110,9 @@ int main(void)
     test_stream_bus_empty();
     test_stream_bus_push_pop();
     test_router_classify();
+#ifdef ENI_HAS_DSP
+    test_fw_sp_rejects_artifact_epoch();
+#endif
     test_fw_feedback_init_nan_max();
     printf("\n=== Results: %d/%d passed, %d failed ===\n",
            tests_passed, tests_run, tests_failed);
