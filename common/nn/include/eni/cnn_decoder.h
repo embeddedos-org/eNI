@@ -96,7 +96,10 @@ int eni_cnn_decoder_init(eni_cnn_decoder_t *dec,
 /**
  * Run forward pass.
  * @param input  [input_channels][input_length] row-major.
- * @return 0 on success.
+ * @return 0 on success, -2 if the pooled output (filters x pooled length)
+ *         is more than the ENI_CNN_MAX_DENSE features the dense layer holds.
+ *         With the default layers that is an input_length above 35; use a
+ *         larger stride or pooling kernel for longer inputs.
  */
 int eni_cnn_decoder_forward(eni_cnn_decoder_t *dec,
                             const float *input);

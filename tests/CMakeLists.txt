@@ -261,6 +261,21 @@ if(ENI_BUILD_DSP)
     set_tests_properties(eni_dsp_extended_tests PROPERTIES LABELS "unit")
 endif()
 
+# test_cnn_dense_capacity: CNN decoder dense-layer capacity (common/nn). No
+# library builds common/nn/src, so compile the source into the test.
+if(ENI_BUILD_NN)
+    add_executable(eni_test_cnn_dense_capacity
+        test_cnn_dense_capacity.c
+        ${CMAKE_CURRENT_SOURCE_DIR}/../common/nn/src/cnn_decoder.c)
+    target_include_directories(eni_test_cnn_dense_capacity PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/../common/nn/include)
+    if(UNIX AND NOT APPLE)
+        target_link_libraries(eni_test_cnn_dense_capacity PRIVATE m)
+    endif()
+    add_test(NAME eni_cnn_dense_capacity_tests COMMAND eni_test_cnn_dense_capacity)
+    set_tests_properties(eni_cnn_dense_capacity_tests PROPERTIES LABELS "unit")
+endif()
+
 # Extended NN tests
 if(ENI_BUILD_NN)
     add_executable(eni_test_nn_extended test_nn_extended.c)
