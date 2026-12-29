@@ -9,6 +9,9 @@
 #include "eni_min/filter.h"
 #include "eni_min/mapper.h"
 #include "eni_min/normalizer.h"
+#ifdef ENI_HAS_STIMULATOR
+#include "eni_min/feedback.h"
+#endif
 
 static int tests_run    = 0;
 static int tests_passed = 0;
@@ -156,6 +159,49 @@ static void test_normalizer_passthrough(void)
     PASS();
 }
 
+#ifdef ENI_HAS_STIMULATOR
+/* ── Feedback tests ─────────────────────────────────────────── */
+
+static int g_stim_live = 0;
+
+static eni_status_t live_stim_init(eni_stimulator_t *stim, const void *config)
+{
+    (void)stim; (void)config;
+    g_stim_live++;
+    return ENI_OK;
+}
+
+static void live_stim_shutdown(eni_stimulator_t *stim)
+{
+    (void)stim;
+    g_stim_live--;
+}
+
+static const eni_stimulator_ops_t k_live_stim_ops = {
+    .name     = "live_count",
+    .init     = live_stim_init,
+    .shutdown = live_stim_shutdown,
+};
+
+/* A NaN max_amp makes the feedback controller refuse to initialise; the
+ * stimulator eni_min_feedback_init() already initialised must be shut
+ * down again, since the caller gets an error and no handle to shut down. */
+static void test_feedback_init_failure_shuts_down_stimulator(void)
+{
+    TEST(feedback_init_failure_shuts_down_stimulator);
+    eni_min_feedback_t fb;
+    g_stim_live = 0;
+    eni_status_t st = eni_min_feedback_init(&fb, &k_live_stim_ops, NAN, 1000);
+    if (st != ENI_ERR_CONFIG) { FAIL("NaN max_amp should fail with ENI_ERR_CONFIG"); return; }
+    if (g_stim_live != 0) {
+        printf("live stimulators=%d ", g_stim_live);
+        FAIL("stimulator left initialised after init failure");
+        return;
+    }
+    PASS();
+}
+#endif
+
 /* ── Main ───────────────────────────────────────────────────── */
 
 int main(void)
@@ -169,6 +215,9 @@ int main(void)
     test_mapper_add_and_resolve();
     test_mapper_resolve_unknown();
     test_normalizer_passthrough();
+#ifdef ENI_HAS_STIMULATOR
+    test_feedback_init_failure_shuts_down_stimulator();
+#endif
 
     printf("\nResults: %d/%d passed\n", tests_passed, tests_run);
     return (tests_passed == tests_run) ? 0 : 1;
