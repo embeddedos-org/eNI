@@ -8,6 +8,9 @@
 #include "eni_fw/stream_bus.h"
 #include "eni_fw/router.h"
 #include "eni_fw/feedback.h"
+#ifdef ENI_HAS_DSP
+#include "eni_fw/signal_processor.h"
+#endif
 #include <math.h>
 
 static int tests_run = 0, tests_passed = 0, tests_failed = 0;
@@ -52,6 +55,49 @@ static void test_router_classify(void)
     PASS();
 }
 
+#ifdef ENI_HAS_DSP
+/* The processors hold 256 channels of epochs and filter state: keep them
+ * off the stack. */
+static eni_fw_signal_processor_t g_sp, g_sp_ref;
+
+/* Samples past the end of the current epoch in one process() call belong
+ * to the next epoch. Feeding 96 samples then 32 must complete a second
+ * epoch made of samples 64..127, with the same features as feeding those
+ * 64 samples to a fresh processor. */
+static void test_fw_sp_keeps_samples_past_epoch(void)
+{
+    TEST(fw_sp_keeps_samples_past_epoch);
+    float x[128];
+    eni_dsp_features_t feat, ref;
+    for (int i = 0; i < 128; i++)
+        x[i] = 10.0f * sinf(2.0f * 3.14159265f * 10.0f * (float)i / 256.0f) +
+               (i >= 64 ? 5.0f * sinf(2.0f * 3.14159265f * 40.0f * (float)i / 256.0f) : 0.0f);
+
+    if (eni_fw_signal_processor_init(&g_sp, 1, 64, 256, 1e9f) != ENI_OK ||
+        eni_fw_signal_processor_init(&g_sp_ref, 1, 64, 256, 1e9f) != ENI_OK) {
+        FAIL("init failed"); return;
+    }
+    eni_status_t rc1 = eni_fw_signal_processor_process(&g_sp, x, 96, 0, &feat);
+    eni_status_t rc2 = eni_fw_signal_processor_process(&g_sp, x + 96, 32, 0, &feat);
+    eni_status_t rc_ref = eni_fw_signal_processor_process(&g_sp_ref, x + 64, 64, 0, &ref);
+    eni_fw_signal_processor_shutdown(&g_sp);
+    eni_fw_signal_processor_shutdown(&g_sp_ref);
+
+    if (rc1 != ENI_OK || rc_ref != ENI_OK) { FAIL("first epoch should complete"); return; }
+    if (rc2 != ENI_OK) {
+        printf("second call rc=%s ", eni_status_str(rc2));
+        FAIL("samples 64..95 were dropped, second epoch did not complete");
+        return;
+    }
+    for (int b = 0; b < ENI_DSP_NUM_BANDS; b++) {
+        if (fabsf(feat.band_power[b] - ref.band_power[b]) > 1e-4f * (fabsf(ref.band_power[b]) + 1.0f)) {
+            FAIL("second epoch is not samples 64..127"); return;
+        }
+    }
+    PASS();
+}
+#endif
+
 static void test_fw_feedback_init_nan_max(void)
 {
     TEST(fw_feedback_init_nan_max);
@@ -71,6 +117,9 @@ int main(void)
     test_stream_bus_empty();
     test_stream_bus_push_pop();
     test_router_classify();
+#ifdef ENI_HAS_DSP
+    test_fw_sp_keeps_samples_past_epoch();
+#endif
     test_fw_feedback_init_nan_max();
     printf("\n=== Results: %d/%d passed, %d failed ===\n",
            tests_passed, tests_run, tests_failed);
