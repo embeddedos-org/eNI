@@ -102,4 +102,13 @@ export class Decoder {
   }
 }
 
-export { ENIPacket, ENIIntent, ENIBandPower, ENIConfig, ProviderType, DecoderType } from "./types";
+export {
+  ENIPacket,
+  ENIIntent,
+  ENIBandPower,
+  ENIStimParams,
+  ENIConfig,
+  StimType,
+  ProviderType,
+  DecoderType,
+} from "./types";
