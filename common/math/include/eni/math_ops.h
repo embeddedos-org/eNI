@@ -306,8 +306,9 @@ static inline float eni_math_hjorth_complexity(const float *signal, int n) {
 
 /* ── Decibel conversion ───────────────────────────────────────────── */
 
+/* Floor: -120 dB, reached at a power of 1e-12. */
 static inline float eni_math_power_to_db(float power) {
-    if (power < ENI_MATH_EPSILON) return -120.0f;
+    if (power < 1e-12f) return -120.0f;
     return 10.0f * log10f(power);
 }
 

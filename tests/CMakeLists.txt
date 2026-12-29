@@ -365,6 +365,17 @@ endif()
 # Coverage Gap Tests — types.c, log.c, event.c, policy.c
 # ============================================================
 
+# test_power_to_db: decibel conversion in the header-only math helpers
+# (common/math)
+add_executable(eni_test_power_to_db test_power_to_db.c)
+target_include_directories(eni_test_power_to_db PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/../common/math/include)
+if(UNIX AND NOT APPLE)
+    target_link_libraries(eni_test_power_to_db PRIVATE m)
+endif()
+add_test(NAME eni_power_to_db_tests COMMAND eni_test_power_to_db)
+set_tests_properties(eni_power_to_db_tests PROPERTIES LABELS "unit")
+
 # types.c: all eni_status_str branches + eni_timestamp_now
 add_executable(eni_test_types_coverage test_types_coverage.c)
 target_link_libraries(eni_test_types_coverage PRIVATE eni_common)
