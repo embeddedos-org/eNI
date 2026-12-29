@@ -54,28 +54,30 @@ int eni_fusion_cross_coherence(eni_fusion_engine_t *engine,
     if (num_samples == 0 || num_samples > ENI_FUSION_MAX_SAMPLES) return -2;
 
     uint32_t nc = engine->config.num_channels;
-    float inv_n = 1.0f / (float)num_samples;
+    double n = (double)num_samples;
 
-    /* Compute per-channel mean and variance */
-    float ch_mean[ENI_FUSION_MAX_CHANNELS];
-    float ch_var[ENI_FUSION_MAX_CHANNELS];
+    /* Compute per-channel mean and variance. In double, the mean of a flat
+     * channel is exactly its value and its variance exactly 0; in float the
+     * rounding residue of two flat channels correlates perfectly. */
+    double ch_mean[ENI_FUSION_MAX_CHANNELS];
+    double ch_var[ENI_FUSION_MAX_CHANNELS];
     memset(ch_mean, 0, sizeof(ch_mean));
     memset(ch_var, 0, sizeof(ch_var));
 
     for (uint32_t c = 0; c < nc; c++) {
         const float *row = data + c * num_samples;
-        float sum = 0.0f;
+        double sum = 0.0;
         for (uint32_t s = 0; s < num_samples; s++) {
-            sum += row[s];
+            sum += (double)row[s];
         }
-        ch_mean[c] = sum * inv_n;
+        ch_mean[c] = sum / n;
 
-        float var = 0.0f;
+        double var = 0.0;
         for (uint32_t s = 0; s < num_samples; s++) {
-            float d = row[s] - ch_mean[c];
+            double d = (double)row[s] - ch_mean[c];
             var += d * d;
         }
-        ch_var[c] = var * inv_n;
+        ch_var[c] = var / n;
     }
 
     /* Cross-coherence (normalised cross-correlation magnitude) */
@@ -84,14 +86,14 @@ int eni_fusion_cross_coherence(eni_fusion_engine_t *engine,
         for (uint32_t j = i + 1; j < nc; j++) {
             const float *ri = data + i * num_samples;
             const float *rj = data + j * num_samples;
-            float cross = 0.0f;
+            double cross = 0.0;
             for (uint32_t s = 0; s < num_samples; s++) {
-                cross += (ri[s] - ch_mean[i]) * (rj[s] - ch_mean[j]);
+                cross += ((double)ri[s] - ch_mean[i]) * ((double)rj[s] - ch_mean[j]);
             }
-            cross *= inv_n;
+            cross /= n;
 
-            float denom = safe_sqrt(ch_var[i]) * safe_sqrt(ch_var[j]);
-            float coh = (denom > 1e-12f) ? fabsf(cross / denom) : 0.0f;
+            double denom = sqrt(ch_var[i]) * sqrt(ch_var[j]);
+            float coh = (denom > 0.0) ? (float)fabs(cross / denom) : 0.0f;
             if (coh > 1.0f) coh = 1.0f;
 
             engine->coherence[i][j] = coh;
