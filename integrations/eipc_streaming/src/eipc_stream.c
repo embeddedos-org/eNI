@@ -47,6 +47,10 @@ eni_stream_status_t eni_stream_init(eni_stream_session_t *session, const eni_str
 {
     if (!session || !config) return ENI_STREAM_ERR_INIT;
     memset(session, 0, sizeof(*session));
+    /* Only these are implemented. The packet header names the compression, so
+     * accepting another one would label uncompressed data as compressed. */
+    if (config->compression != ENI_STREAM_COMPRESS_NONE &&
+        config->compression != ENI_STREAM_COMPRESS_DELTA) return ENI_STREAM_ERR_COMPRESS;
     session->config = *config;
 
     if (session->config.buffer_size == 0) session->config.buffer_size = ENI_STREAM_MAX_PACKET_SIZE;
