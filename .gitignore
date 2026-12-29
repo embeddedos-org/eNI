@@ -28,3 +28,6 @@ __pycache__/
 .venv/
 target/
 .pytest_cache/
+
+# Doxygen output (OUTPUT_DIRECTORY in Doxyfile)
+docs/api/

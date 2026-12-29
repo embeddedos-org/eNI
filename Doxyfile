@@ -3,9 +3,9 @@
 
 PROJECT_NAME           = "ENI"
 PROJECT_BRIEF          = "Neural Interface Adapter — BCI/sensor input integration"
-PROJECT_NUMBER         = 0.1.0
+PROJECT_NUMBER         = 0.3.0
 OUTPUT_DIRECTORY       = docs/api
-INPUT                  = common/include/ min/include/ framework/include/ providers/
+INPUT                  = common/include/ min/include/ framework/include/ platform/include/ providers/
 FILE_PATTERNS          = *.h *.c
 RECURSIVE              = YES
 EXTRACT_ALL            = YES
