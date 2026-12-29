@@ -56,6 +56,71 @@ static void wait_for_records(int want)
         eni_platform_sleep_ms(10);
 }
 
+#define SEEK_RECORDS 8
+static int g_order[32];
+static volatile int g_order_count;
+
+/* Log the record that was delivered. Seek forward from record 0, then ask for
+ * record 6 a second time. */
+static void seek_from_callback(const double *samples, int count, void *user_data)
+{
+    (void)count;
+    int n = g_order_count;
+    int record = (int)(samples[0] / 10.0 + 0.5);
+    if (n < 32) g_order[n] = record;
+    if (record == 0) eni_player_seek((eni_player_t *)user_data, 5);
+    if (record == 6 && n > 0 && g_order[n - 1] != 6)
+        eni_player_seek((eni_player_t *)user_data, 6);
+    g_order_count = n + 1;
+}
+
+/* A seek during playback must continue with the record that was asked for. */
+static void test_seek_while_playing(void)
+{
+    TEST(player_seek_while_playing);
+    const char *path = "eni_test_player_seek.edf";
+    eni_data_header_t hdr;
+    eni_data_header_init(&hdr);
+    hdr.num_channels = 1;
+    hdr.record_duration = 0.01;
+    snprintf(hdr.channels[0].label, ENI_DATA_MAX_LABEL, "Ch0");
+    hdr.channels[0].physical_min = -100.0;
+    hdr.channels[0].physical_max = 100.0;
+    hdr.channels[0].digital_min = -32768;
+    hdr.channels[0].digital_max = 32767;
+    hdr.channels[0].samples_per_record = 1;
+    static eni_edf_file_t edf;
+    if (eni_edf_create(&edf, path, &hdr) != ENI_OK) { FAIL("create failed"); return; }
+    for (int r = 0; r < SEEK_RECORDS; r++) {
+        double sample = r * 10.0;
+        eni_edf_write_record(&edf, &sample, 1);
+    }
+    eni_edf_finalize(&edf);
+
+    eni_player_t player;
+    if (eni_player_open(&player, path) != ENI_OK) { FAIL("open failed"); remove(path); return; }
+    g_order_count = 0;
+    eni_player_set_callback(&player, seek_from_callback, &player);
+    eni_player_play(&player);
+    for (int i = 0; i < 200 && (g_order_count == 0 || g_order[g_order_count - 1] != 7); i++)
+        eni_platform_sleep_ms(10);
+    eni_player_stop(&player);
+    eni_player_close(&player);
+    remove(path);
+
+    static const int want[] = { 0, 5, 6, 6, 7 };
+    char msg[120] = "played";
+    int n = g_order_count < 16 ? g_order_count : 16;
+    for (int i = 0; i < n; i++)
+        snprintf(msg + strlen(msg), sizeof(msg) - strlen(msg), " %d", g_order[i]);
+    if (g_order_count != 5 || memcmp(g_order, want, sizeof(want)) != 0) {
+        snprintf(msg + strlen(msg), sizeof(msg) - strlen(msg), ", want 0 5 6 6 7");
+        FAIL(msg);
+        return;
+    }
+    PASS();
+}
+
 static void test_play_after_pause_before_play(void)
 {
     TEST(player_play_after_pause_before_play);
@@ -110,6 +175,7 @@ static void test_play_to_end(void)
 int main(void)
 {
     printf("=== Player Tests ===\n");
+    test_seek_while_playing();
     test_play_to_end();
     test_play_after_pause_before_play();
     printf("\n%d/%d tests passed\n", tests_passed, tests_run);
