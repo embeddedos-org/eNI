@@ -7,6 +7,10 @@
 
 #include "eni/common.h"
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 typedef struct {
     float       min_confidence;
     uint32_t    debounce_ms;
@@ -17,5 +21,9 @@ typedef struct {
 eni_status_t eni_min_filter_init(eni_min_filter_t *filter,
                                   float min_confidence, uint32_t debounce_ms);
 bool         eni_min_filter_accept(eni_min_filter_t *filter, const eni_event_t *ev);
+
+#ifdef __cplusplus
+}
+#endif
 
 #endif /* ENI_MIN_FILTER_H */

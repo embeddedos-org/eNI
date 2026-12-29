@@ -7,6 +7,10 @@
 
 #include "eni/common.h"
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 #define ENI_FW_MAX_PROVIDERS 16
 
 typedef struct {
@@ -25,5 +29,9 @@ eni_status_t eni_fw_provider_manager_stop_all(eni_fw_provider_manager_t *mgr);
 eni_status_t eni_fw_provider_manager_poll_any(eni_fw_provider_manager_t *mgr,
                                                eni_event_t *ev, int *provider_index);
 void         eni_fw_provider_manager_shutdown(eni_fw_provider_manager_t *mgr);
+
+#ifdef __cplusplus
+}
+#endif
 
 #endif /* ENI_FW_PROVIDER_MANAGER_H */

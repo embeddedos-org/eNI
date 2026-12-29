@@ -7,6 +7,10 @@
 
 #include "eni/common.h"
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 typedef struct {
     eni_mode_t mode;
 } eni_min_normalizer_t;
@@ -15,5 +19,9 @@ eni_status_t eni_min_normalizer_init(eni_min_normalizer_t *norm, eni_mode_t mode
 eni_status_t eni_min_normalizer_process(eni_min_normalizer_t *norm,
                                          const eni_event_t *raw,
                                          eni_event_t *normalized);
+
+#ifdef __cplusplus
+}
+#endif
 
 #endif /* ENI_MIN_NORMALIZER_H */

@@ -7,6 +7,10 @@
 
 #include "eni/common.h"
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 typedef struct {
     eni_provider_t   provider;
     eni_transport_t  transport;
@@ -19,5 +23,9 @@ eni_status_t eni_min_input_connect(eni_min_input_t *input);
 eni_status_t eni_min_input_poll(eni_min_input_t *input, eni_event_t *ev);
 eni_status_t eni_min_input_disconnect(eni_min_input_t *input);
 void         eni_min_input_shutdown(eni_min_input_t *input);
+
+#ifdef __cplusplus
+}
+#endif
 
 #endif /* ENI_MIN_INPUT_H */

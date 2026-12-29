@@ -13,6 +13,10 @@
 #include "eni_fw/connectors.h"
 #include "eni_fw/observability.h"
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 typedef enum {
     ENI_FW_STATE_INIT,
     ENI_FW_STATE_RUNNING,
@@ -41,5 +45,9 @@ eni_status_t eni_fw_service_tick(eni_fw_service_t *svc);
 eni_status_t eni_fw_service_stop(eni_fw_service_t *svc);
 void         eni_fw_service_shutdown(eni_fw_service_t *svc);
 void         eni_fw_service_stats(const eni_fw_service_t *svc);
+
+#ifdef __cplusplus
+}
+#endif
 
 #endif /* ENI_FW_SERVICE_H */

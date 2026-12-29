@@ -5,6 +5,10 @@
 
 #include "eni/feedback.h"
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 typedef struct {
     eni_feedback_controller_t ctrl;
     eni_stimulator_t          stimulator;
@@ -21,5 +25,9 @@ eni_status_t eni_min_feedback_evaluate(eni_min_feedback_t *fb,
                                        eni_event_t *feedback_ev,
                                        uint64_t current_time_ms);
 void         eni_min_feedback_shutdown(eni_min_feedback_t *fb);
+
+#ifdef __cplusplus
+}
+#endif
 
 #endif
