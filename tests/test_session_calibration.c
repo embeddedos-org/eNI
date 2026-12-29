@@ -189,6 +189,38 @@ static void test_calibration_pipeline(void)
     PASS();
 }
 
+/* Finalize the baseline from the progress callback. trylock first: if the
+ * calibration is still locked, finalizing would hang instead of failing. */
+static int baseline_locked = 0;
+static eni_status_t baseline_finalized = ENI_ERR_RUNTIME;
+static void finalize_when_baseline_done(eni_cal_stage_t stage, float progress, void *data)
+{
+    eni_calibration_t *cal = (eni_calibration_t *)data;
+    if (stage != ENI_CAL_BASELINE || progress < 1.0f) return;
+    if (eni_mutex_trylock(&cal->lock) != ENI_OK) { baseline_locked = 1; return; }
+    eni_mutex_unlock(&cal->lock);
+    baseline_finalized = eni_calibration_finalize_baseline(cal);
+}
+
+static void test_calibration_callback_can_finalize_baseline(void)
+{
+    TEST(calibration_callback_can_finalize_baseline);
+    eni_calibration_t cal;
+    /* 1 Hz: the baseline is complete after ENI_CAL_BASELINE_SECONDS samples */
+    assert(eni_calibration_init(&cal, 1, 1.0f) == ENI_OK);
+    assert(eni_calibration_set_callback(&cal, finalize_when_baseline_done, &cal) == ENI_OK);
+    assert(eni_calibration_start_baseline(&cal) == ENI_OK);
+    for (int s = 0; s < ENI_CAL_BASELINE_SECONDS; s++) {
+        float sample = 3.0f;
+        assert(eni_calibration_push_baseline_sample(&cal, &sample, 1) == ENI_OK);
+    }
+    float mean = cal.baseline_mean[0];
+    eni_calibration_destroy(&cal);
+    if (baseline_locked) { FAIL("calibration is locked during the callback"); return; }
+    if (baseline_finalized != ENI_OK || mean != 3.0f) { FAIL("baseline was not finalized"); return; }
+    PASS();
+}
+
 static void test_calibration_baseline_with_offset(void)
 {
     TEST(calibration_baseline_with_offset);
@@ -254,6 +286,7 @@ int main(void)
     test_profile_save_load();
     test_profile_load_keeps_channel_calibration();
     test_calibration_pipeline();
+    test_calibration_callback_can_finalize_baseline();
     test_calibration_baseline_with_offset();
     test_transfer_learning();
     printf("\n%d/%d tests passed\n", tests_passed, tests_run);

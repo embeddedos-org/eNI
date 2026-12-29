@@ -26,6 +26,9 @@ typedef enum {
     ENI_CAL_FAILED,
 } eni_cal_stage_t;
 
+/* Called on the thread that made the progress. The calibration is not locked
+ * during the call, so the callback may use the functions below, for example
+ * eni_calibration_finalize_baseline() once the baseline reaches 1.0. */
 typedef void (*eni_cal_progress_cb_t)(eni_cal_stage_t stage, float progress, void *user_data);
 
 typedef struct {
