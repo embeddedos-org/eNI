@@ -2,12 +2,15 @@
 // eNI Feedback Loop — Multi-modal feedback implementation
 
 #include "eni/feedback_loop.h"
+#include <math.h>
 #include <string.h>
 
 int eni_fl_init(eni_fl_controller_t *ctrl, const eni_fl_config_t *config)
 {
     if (!ctrl || !config) return -1;
     memset(ctrl, 0, sizeof(*ctrl));
+    /* A NaN ceiling would not limit anything: no amplitude is above it */
+    if (isnan(config->max_electrical_ma)) return -1;
     ctrl->config = *config;
 
     if (ctrl->config.max_electrical_ma <= 0.0f || ctrl->config.max_electrical_ma > 2.0f) {
@@ -27,8 +30,9 @@ int eni_fl_is_safe(const eni_fl_controller_t *ctrl, const eni_fl_command_t *cmd)
     if (!ctrl->config.safety_interlock) return 1;
 
     if (cmd->modality == ENI_FL_ELECTRICAL) {
-        if (cmd->params.electrical.amplitude_ma > ctrl->config.max_electrical_ma) return 0;
-        if (cmd->params.electrical.amplitude_ma < 0.0f) return 0;
+        /* Written as !(a <= max) so that a NaN amplitude is refused */
+        if (!(cmd->params.electrical.amplitude_ma <= ctrl->config.max_electrical_ma)) return 0;
+        if (!(cmd->params.electrical.amplitude_ma >= 0.0f)) return 0;
     }
 
     if (!ctrl->config.enabled_modalities[cmd->modality]) return 0;

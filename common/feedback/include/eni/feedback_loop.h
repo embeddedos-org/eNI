@@ -68,6 +68,7 @@ typedef struct {
     int                    initialized;
 } eni_fl_controller_t;
 
+/* Returns 0, or -1 for a NULL argument or a NaN max_electrical_ma. */
 int      eni_fl_init(eni_fl_controller_t *ctrl, const eni_fl_config_t *config);
 int      eni_fl_send(eni_fl_controller_t *ctrl, const eni_fl_command_t *cmd, uint64_t now_us);
 int      eni_fl_record_response(eni_fl_controller_t *ctrl, uint64_t response_time_us);
