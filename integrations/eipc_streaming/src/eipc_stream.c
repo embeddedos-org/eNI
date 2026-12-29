@@ -196,24 +196,28 @@ eni_stream_status_t eni_stream_send(eni_stream_session_t *session, const float *
     session->ring_head = (session->ring_head + 1) % ENI_STREAM_RING_CAPACITY;
     session->ring_count++;
 
-    /* Send the packet over the wire */
-    eni_stream_status_t send_st = stream_send_packet(session, pkt);
-    if (send_st != ENI_STREAM_OK) {
-        /* On send failure, keep packet in ring for retry */
-        if (session->config.auto_reconnect) {
-            /* Try to reconnect */
-            sock_close(g_stream_sock);
-            g_stream_sock = SOCK_INVALID;
-            session->connected = 0;
-            eni_stream_connect(session);
+    /* Send over the wire, oldest first: packets kept from a failed send are
+     * still in the ring ahead of this one. */
+    while (session->ring_count > 0) {
+        pkt = &session->ring[session->ring_tail];
+        eni_stream_status_t send_st = stream_send_packet(session, pkt);
+        if (send_st != ENI_STREAM_OK) {
+            /* On send failure, keep packet in ring for retry */
+            if (session->config.auto_reconnect) {
+                /* Try to reconnect */
+                sock_close(g_stream_sock);
+                g_stream_sock = SOCK_INVALID;
+                session->connected = 0;
+                eni_stream_connect(session);
+            }
+            return send_st;
         }
-        return send_st;
-    }
 
-    session->bytes_sent += pkt->data_len;
-    session->packets_sent++;
-    session->ring_count--;
-    session->ring_tail = (session->ring_tail + 1) % ENI_STREAM_RING_CAPACITY;
+        session->bytes_sent += pkt->data_len;
+        session->packets_sent++;
+        session->ring_count--;
+        session->ring_tail = (session->ring_tail + 1) % ENI_STREAM_RING_CAPACITY;
+    }
 
     return ENI_STREAM_OK;
 }
