@@ -318,6 +318,21 @@ target_link_libraries(eni_test_json PRIVATE eni_common)
 add_test(NAME eni_json_tests COMMAND eni_test_json)
 set_tests_properties(eni_json_tests PROPERTIES LABELS "unit")
 
+# test_onnx_int_data: ONNX loader integer initializers (common/nn). No library builds
+# common/nn/src, so compile the source into the test.
+if(ENI_BUILD_NN)
+    add_executable(eni_test_onnx_int_data
+        test_onnx_int_data.c
+        ${CMAKE_CURRENT_SOURCE_DIR}/../common/nn/src/onnx_loader.c)
+    target_include_directories(eni_test_onnx_int_data PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/../common/nn/include)
+    if(UNIX AND NOT APPLE)
+        target_link_libraries(eni_test_onnx_int_data PRIVATE m)
+    endif()
+    add_test(NAME eni_onnx_int_data_tests COMMAND eni_test_onnx_int_data)
+    set_tests_properties(eni_onnx_int_data_tests PROPERTIES LABELS "unit")
+endif()
+
 # Recovery (exponential backoff) tests
 add_executable(eni_test_recovery test_recovery.c)
 target_link_libraries(eni_test_recovery PRIVATE eni_common eni_platform)

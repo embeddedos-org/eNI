@@ -72,7 +72,8 @@ typedef struct {
     eni_onnx_dtype_t dtype;
     uint32_t    dims[ENI_ONNX_MAX_DIMS];
     uint32_t    num_dims;
-    uint32_t    data_offset;    /**< Offset into raw data buffer. */
+    uint32_t    data_offset;    /**< Offset into raw data buffer, which holds the
+                                 *   elements in their own width, little-endian. */
     uint32_t    data_size;      /**< Size in bytes. */
 } eni_onnx_tensor_t;
 
