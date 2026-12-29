@@ -396,6 +396,7 @@ eni_status_t eni_edf_write_record(eni_edf_file_t *edf, const double *samples,
             fwrite(&hi, 1, 1, edf->fp);
         }
     }
+    if (ferror(edf->fp)) return ENI_ERR_IO; /* disk full, for example */
     edf->header.num_records++;
     return ENI_OK;
 }
@@ -420,8 +421,10 @@ eni_status_t eni_edf_finalize(eni_edf_file_t *edf)
     fseek(edf->fp, 236, SEEK_SET);
     write_fixed_int(edf->fp, (int)edf->header.num_records, 8);
 
-    fclose(edf->fp);
+    /* Output is buffered: a failed write may only show here */
+    bool failed = ferror(edf->fp) != 0;
+    if (fclose(edf->fp) != 0) failed = true;
     edf->fp = NULL;
     edf->writing = false;
-    return ENI_OK;
+    return failed ? ENI_ERR_IO : ENI_OK;
 }

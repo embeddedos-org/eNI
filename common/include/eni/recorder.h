@@ -53,6 +53,8 @@ eni_status_t eni_recorder_start(eni_recorder_t *rec, const char *path);
 eni_status_t eni_recorder_push_samples(eni_recorder_t *rec, const double *samples, int count);
 eni_status_t eni_recorder_pause(eni_recorder_t *rec);
 eni_status_t eni_recorder_resume(eni_recorder_t *rec);
+/* Flush, finalize and close the file. Returns ENI_ERR_IO when some of the data
+ * could not be written, for example because the disk is full. */
 eni_status_t eni_recorder_stop(eni_recorder_t *rec);
 void         eni_recorder_destroy(eni_recorder_t *rec);
 
