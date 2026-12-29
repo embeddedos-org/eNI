@@ -78,7 +78,8 @@ static void pb_skip_field(pb_reader_t *r, uint32_t wire_type)
 static bool pb_read_bytes(pb_reader_t *r, const uint8_t **out, uint32_t *len)
 {
     *len = (uint32_t)pb_read_varint(r);
-    if (r->pos + *len > r->end) {
+    /* Compare with what is left: pos + len can wrap in uint32_t. */
+    if (*len > r->end - r->pos) {
         *len = 0;
         return false;
     }
