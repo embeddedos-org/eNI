@@ -628,6 +628,62 @@ static void test_annotation_system(void)
     PASS();
 }
 
+/* Stream names are free text. The header is XML, so the characters it reserves
+ * must be escaped in the file and come back unchanged. */
+static void test_xdf_stream_name_is_escaped(void)
+{
+    TEST(xdf_stream_name_is_escaped);
+    const char *path = "eni_test_xdf_escape.xdf";
+    const char *name = "Fp1 & Fp2 </name> <raw> &lt;";
+    eni_xdf_stream_t stream;
+    memset(&stream, 0, sizeof(stream));
+    stream.stream_id = 1;
+    stream.channel_count = 2;
+    stream.nominal_srate = 100.0;
+    strcpy(stream.name, name);
+    strcpy(stream.type, "R&D");
+
+    eni_xdf_file_t xdf;
+    assert(eni_xdf_create(&xdf, path) == ENI_OK);
+    assert(eni_xdf_add_stream(&xdf, &stream) == ENI_OK);
+    /* The longest name, all of it escaped, must fit too */
+    stream.stream_id = 2;
+    memset(stream.name, '&', sizeof(stream.name) - 1);
+    memset(stream.type, '<', sizeof(stream.type) - 1);
+    assert(eni_xdf_add_stream(&xdf, &stream) == ENI_OK);
+    assert(eni_xdf_finalize(&xdf) == ENI_OK);
+
+    char raw[2048] = "";
+    FILE *fp = fopen(path, "rb");
+    assert(fp);
+    size_t n = fread(raw, 1, sizeof(raw) - 1, fp);
+    fclose(fp);
+    const char *want = "<name>Fp1 &amp; Fp2 &lt;/name&gt; &lt;raw&gt; &amp;lt;</name><type>R&amp;D</type>";
+    bool escaped = false;
+    for (size_t i = 0; i + strlen(want) <= n && !escaped; i++)
+        escaped = memcmp(raw + i, want, strlen(want)) == 0;
+
+    assert(eni_xdf_open(&xdf, path) == ENI_OK);
+    bool back = xdf.stream_count == 2 && strcmp(xdf.streams[0].name, name) == 0 &&
+                strcmp(xdf.streams[0].type, "R&D") == 0 && xdf.streams[0].channel_count == 2 &&
+                strcmp(xdf.streams[1].name, stream.name) == 0 &&
+                strcmp(xdf.streams[1].type, stream.type) == 0;
+    char got[80];
+    strcpy(got, xdf.streams[0].name);
+    eni_xdf_close(&xdf);
+    remove(path);
+
+    if (!back) {
+        char msg[160];
+        snprintf(msg, sizeof(msg), "name read back as '%s'", got);
+        FAIL(msg);
+    } else if (!escaped) {
+        FAIL("reserved characters are not escaped in the stream header");
+    } else {
+        PASS();
+    }
+}
+
 /* eni_xdf_open() must report how many samples each stream holds, so a reader
  * can size its buffer as sample_count * channel_count (read_xdf() in the
  * Python binding does exactly that). */
@@ -991,6 +1047,7 @@ int main(void)
     test_edf_read_annotations_bounds_scan_to_file();
     test_bdf_header_full_width_fields();
     test_annotation_system();
+    test_xdf_stream_name_is_escaped();
     test_xdf_open_sets_sample_count();
     test_xdf_open_bounds_sample_count_to_file();
     test_recorder_stop_with_partial_record();
