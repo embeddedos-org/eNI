@@ -169,12 +169,25 @@ eni_status_t eni_fw_feedback_evaluate(eni_fw_feedback_t *fb,
 
     /* Deliver to all outputs */
     bool any_delivered = false;
+    eni_status_t last_err = ENI_ERR_IO;
     for (int o = 0; o < fb->output_count; o++) {
         eni_stimulator_t *stim = fb->outputs[o];
         if (stim && stim->ops && stim->ops->stimulate) {
-            if (stim->ops->stimulate(stim, &adapted_params) == ENI_OK)
+            eni_status_t st = stim->ops->stimulate(stim, &adapted_params);
+            if (st == ENI_OK)
                 any_delivered = true;
+            else
+                last_err = st;
         }
+    }
+
+    /* Outputs are attached but none accepted the stimulation: nothing was
+     * delivered, so do not record it in the safety history (which would
+     * block a retry for min_interval_ms), count it, or emit a feedback
+     * event. With no outputs attached the controller stays event-only. */
+    if (fb->output_count > 0 && !any_delivered) {
+        eni_mutex_unlock(&fb->lock);
+        return last_err;
     }
 
     eni_stim_safety_record(&fb->safety, current_time_ms);
