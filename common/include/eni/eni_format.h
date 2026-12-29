@@ -19,7 +19,7 @@ extern "C" {
 
 #define ENI_FMT_MAGIC       "ENI1"
 #define ENI_FMT_VERSION     1
-#define ENI_FMT_FLAG_COMPRESSED 0x0001
+#define ENI_FMT_FLAG_COMPRESSED 0x0001 /* not implemented: create() refuses it */
 
 #define ENI_FMT_CHUNK_HEADER   0x0001
 #define ENI_FMT_CHUNK_CHANNEL  0x0002
