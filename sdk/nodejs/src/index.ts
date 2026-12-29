@@ -54,6 +54,7 @@ export class ENIProvider extends EventEmitter {
 
   startStreaming(intervalMs = 10): void {
     if (!this.connected) throw new Error("Provider not connected");
+    this.stopStreaming(); // a second call replaces the running timer
     this.pollInterval = setInterval(() => {
       const packet = this.poll();
       this.emit("data", packet);
