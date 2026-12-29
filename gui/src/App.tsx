@@ -22,7 +22,7 @@ const App: React.FC = () => {
   }, [ws]);
 
   const handleConnect = () => {
-    const socket = new WebSocket("ws://localhost:8765");
+    const socket = new WebSocket("ws://localhost:8765/ws");
     socket.onopen = () => setConnection((prev) => ({ ...prev, connected: true }));
     socket.onclose = () => setConnection((prev) => ({ ...prev, connected: false }));
     socket.onmessage = (event) => {
