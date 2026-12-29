@@ -211,6 +211,18 @@ if(ENI_BUILD_DECODER)
     set_tests_properties(eni_decoder_tests PROPERTIES LABELS "unit")
 endif()
 
+# test_wireless_bci: packet decoding of the wireless provider. No library builds
+# it, so compile the source into the test. On Linux it needs the BlueZ headers.
+if(NOT CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    add_executable(eni_test_wireless_bci
+        test_wireless_bci.c
+        ${CMAKE_CURRENT_SOURCE_DIR}/../providers/wireless/wireless_bci.c)
+    target_include_directories(eni_test_wireless_bci PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/../providers/wireless)
+    add_test(NAME eni_wireless_bci_tests COMMAND eni_test_wireless_bci)
+    set_tests_properties(eni_wireless_bci_tests PROPERTIES LABELS "unit")
+endif()
+
 # test_stimulator: Simulated stimulator
 if(ENI_PROVIDER_STIMULATOR_SIM AND ENI_BUILD_STIMULATOR)
     add_executable(eni_test_stimulator test_stimulator.c)
