@@ -141,7 +141,14 @@ static eni_status_t parse_string(eni_json_parser_t *p, char *out, int max_len)
             default:   c = esc; break;
             }
         }
-        if (!full && i < max_len - 1) out[i++] = c;
+        if (!full) {
+            /* A raw UTF-8 lead byte starts a 2-4 byte character: keep it
+             * only if the whole character fits, as for a \u escape. */
+            unsigned char u = (unsigned char)c;
+            int n = u >= 0xF0 ? 4 : u >= 0xE0 ? 3 : u >= 0xC0 ? 2 : 1;
+            if (i + n <= max_len - 1) out[i++] = c;
+            else full = true;
+        }
     }
     out[i] = '\0';
 
