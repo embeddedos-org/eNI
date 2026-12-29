@@ -75,6 +75,10 @@ eni_status_t eni_fw_signal_processor_process(eni_fw_signal_processor_t *sp,
                                               int channel,
                                               eni_dsp_features_t *features_out);
 
+/* features_out has one entry per channel. Returns ENI_OK if any channel
+ * completed an epoch, ENI_ERR_RUNTIME if epochs completed but all were
+ * rejected as artifacts, and ENI_ERR_TIMEOUT if none completed. The features
+ * of a channel whose epoch was rejected are set to zero. */
 eni_status_t eni_fw_signal_processor_process_multi(eni_fw_signal_processor_t *sp,
                                                     const float *interleaved_samples,
                                                     int num_frames,

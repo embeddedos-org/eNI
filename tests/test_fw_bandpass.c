@@ -146,6 +146,41 @@ static void test_sines_through_process(void)
     PASS("sines_through_process");
 }
 
+/* Two channels, one epoch, with a spike on the channels given. A threshold
+ * of 0.5 makes the spike an artifact and leaves the 0.4 sine alone. */
+static eni_status_t run_two_channels(bool spike0, bool spike1, eni_dsp_features_t out[2])
+{
+    static float frames[64 * 2];
+    for (int n = 0; n < 64; n++) {
+        float x = 0.4f * (float)sin(2.0 * M_PI * 8.0 * n / 256.0);
+        frames[2 * n]     = (spike0 && n == 32) ? 100.0f : x;
+        frames[2 * n + 1] = (spike1 && n == 32) ? 100.0f : x;
+    }
+    memset(out, 0xff, 2 * sizeof(out[0]));
+    eni_fw_signal_processor_shutdown(&sp);
+    if (eni_fw_signal_processor_init(&sp, 2, 64, 256, 0.5f) != ENI_OK) return ENI_ERR_INVALID;
+    return eni_fw_signal_processor_process_multi(&sp, frames, 64, out);
+}
+
+static void test_multi_reports_rejected_epochs(void)
+{
+    eni_dsp_features_t out[2];
+
+    eni_status_t rc = run_two_channels(false, false, out);
+    CHECK(rc == ENI_OK && out[0].total_power > 0.0f && out[1].total_power > 0.0f,
+          "clean epoch: got %s", eni_status_str(rc));
+
+    rc = run_two_channels(true, true, out);
+    CHECK(sp.artifacts_rejected == 2, "%d epochs rejected, want 2", (int)sp.artifacts_rejected);
+    CHECK(rc == ENI_ERR_RUNTIME, "all channels rejected: got %s, want ERR_RUNTIME", eni_status_str(rc));
+
+    rc = run_two_channels(false, true, out);
+    CHECK(rc == ENI_OK && out[0].total_power > 0.0f, "one clean channel: got %s", eni_status_str(rc));
+    static const eni_dsp_features_t zero;
+    CHECK(memcmp(&out[1], &zero, sizeof(zero)) == 0, "rejected channel left features_out untouched");
+    PASS("multi_reports_rejected_epochs");
+}
+
 static void test_invalid_band_refused(void)
 {
     eni_fw_signal_processor_shutdown(&sp);
@@ -167,6 +202,7 @@ int main(void)
     printf("=== framework band-pass tests ===\n");
     test_edges_are_minus_3db();
     test_sines_through_process();
+    test_multi_reports_rejected_epochs();
     test_invalid_band_refused();
     printf("=== %d passed, %d failed ===\n", passed, failed);
     return failed ? 1 : 0;
