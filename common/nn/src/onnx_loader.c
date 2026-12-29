@@ -128,6 +128,42 @@ static eni_onnx_op_t parse_op_type(const char *name)
     return ENI_ONNX_OP_UNKNOWN;
 }
 
+/* ---- Parse an AttributeProto of a node ---------------------------------- */
+
+static void parse_attribute(pb_reader_t *r, eni_onnx_layer_t *layer)
+{
+    char name[ENI_ONNX_MAX_NAME_LEN] = "";
+    uint32_t first = 0;
+    bool has_ints = false;
+
+    while (pb_has_data(r)) {
+        uint32_t wire;
+        uint32_t field = pb_read_tag(r, &wire);
+
+        if (field == 1 && wire == PB_WIRE_LEN) { /* name */
+            pb_read_string(r, name, ENI_ONNX_MAX_NAME_LEN);
+        } else if (field == 8 && !has_ints && wire == PB_WIRE_VARINT) { /* ints */
+            first = (uint32_t)pb_read_varint(r);
+            has_ints = true;
+        } else if (field == 8 && !has_ints && wire == PB_WIRE_LEN) { /* ints, packed */
+            const uint8_t *data;
+            uint32_t len;
+            if (pb_read_bytes(r, &data, &len) && len > 0) {
+                pb_reader_t ints = {data, 0, len};
+                first = (uint32_t)pb_read_varint(&ints);
+                has_ints = true;
+            }
+        } else {
+            pb_skip_field(r, wire);
+        }
+    }
+
+    if (!has_ints) return;
+    if (strcmp(name, "kernel_shape") == 0) layer->kernel_size = first;
+    else if (strcmp(name, "strides") == 0) layer->stride = first;
+    else if (strcmp(name, "pads") == 0)    layer->padding = first;
+}
+
 /* ---- Parse a NodeProto (ONNX graph node) -------------------------------- */
 
 static eni_onnx_status_t parse_node(pb_reader_t *r, eni_onnx_layer_t *layer)
@@ -157,6 +193,14 @@ static eni_onnx_status_t parse_node(pb_reader_t *r, eni_onnx_layer_t *layer)
             char op_name[ENI_ONNX_MAX_NAME_LEN];
             pb_read_string(r, op_name, ENI_ONNX_MAX_NAME_LEN);
             layer->op_type = parse_op_type(op_name);
+            break;
+        }
+        case 5: { /* attribute (repeated AttributeProto) */
+            const uint8_t *data;
+            uint32_t len;
+            if (!pb_read_bytes(r, &data, &len)) break;
+            pb_reader_t sub = {data, 0, len};
+            parse_attribute(&sub, layer);
             break;
         }
         default:
