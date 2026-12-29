@@ -5,7 +5,9 @@
 #ifndef ENI_SAFE_STRING_H
 #define ENI_SAFE_STRING_H
 
+#include <stdarg.h>
 #include <stddef.h>
+#include <stdio.h>
 #include <string.h>
 
 /**
@@ -74,15 +76,22 @@ static inline void eni_secure_zero(void *ptr, size_t size)
  * @param dest      Destination buffer
  * @param dest_size Size of destination buffer
  * @param fmt       Format string
- * @return          Number of characters written (excluding null terminator),
- *                  or negative on error
+ * @return          Number of characters that would have been written if dest_size
+ *                  was unlimited (like snprintf), or negative on error.
+ *                  If >= dest_size, truncation occurred.
  */
-#define eni_snprintf(dest, dest_size, fmt, ...) \
-    do { \
-        int _ret = snprintf((dest), (dest_size), (fmt), ##__VA_ARGS__); \
-        if ((dest_size) > 0) (dest)[(dest_size) - 1] = '\0'; \
-        (void)_ret; \
-    } while (0)
+#if defined(__GNUC__)
+__attribute__((format(printf, 3, 4)))
+#endif
+static inline int eni_snprintf(char *dest, size_t dest_size, const char *fmt, ...)
+{
+    va_list args;
+    va_start(args, fmt);
+    int ret = vsnprintf(dest, dest_size, fmt, args);
+    va_end(args);
+    if (dest_size > 0) dest[dest_size - 1] = '\0';
+    return ret;
+}
 
 /**
  * @brief Check if a pointer is likely valid (basic sanity check)
