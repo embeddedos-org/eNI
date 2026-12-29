@@ -32,6 +32,7 @@ int eni_quant_linear(const eni_quant_tensor_t *input,
                      const eni_quant_params_t *out_params)
 {
     if (!input || !weight || !output || !out_params) return -1;
+    if (weight->params.per_channel) return -2; /* scales are not in params */
 
     uint32_t K = input->size;
     if (weight->num_dims < 2) return -2;
@@ -81,6 +82,7 @@ int eni_quant_conv1d(const eni_quant_tensor_t *input,
                      const eni_quant_params_t *out_params)
 {
     if (!input || !weight || !output || !out_params) return -1;
+    if (weight->params.per_channel) return -2; /* scales are not in params */
     if (stride == 0) return -2;
 
     /* input: [C_in][W_in], weight: [C_out][C_in][K] */
