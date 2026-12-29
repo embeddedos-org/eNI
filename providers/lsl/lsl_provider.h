@@ -36,6 +36,8 @@ typedef struct {
 eni_status_t eni_lsl_provider_init(eni_lsl_provider_t *lsl, const eni_lsl_config_t *config);
 eni_status_t eni_lsl_provider_start(eni_lsl_provider_t *lsl);
 eni_status_t eni_lsl_provider_stop(eni_lsl_provider_t *lsl);
+/* Not implemented yet: valid arguments return ENI_ERR_UNSUPPORTED and nothing
+ * is sent. */
 eni_status_t eni_lsl_provider_push_sample(eni_lsl_provider_t *lsl,
                                            const float *data, uint32_t count);
 eni_status_t eni_lsl_provider_pull_sample(eni_lsl_provider_t *lsl,

@@ -106,6 +106,17 @@ if(ENI_PROVIDER_EEG)
     set_tests_properties(eni_provider_eeg_tests PROPERTIES LABELS "unit")
 endif()
 
+# test_provider_lsl: LSL provider with stubbed sockets. No library builds it,
+# so compile the source into the test.
+add_executable(eni_test_provider_lsl
+    test_provider_lsl.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/../providers/lsl/lsl_provider.c)
+target_include_directories(eni_test_provider_lsl PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/../providers/lsl)
+target_link_libraries(eni_test_provider_lsl PRIVATE eni_common)
+add_test(NAME eni_provider_lsl_tests COMMAND eni_test_provider_lsl)
+set_tests_properties(eni_provider_lsl_tests PROPERTIES LABELS "unit")
+
 # ============================================================
 # Coverage Improvement Tests
 # ============================================================
