@@ -246,6 +246,62 @@ static void test_transfer_learning(void)
     PASS();
 }
 
+/* Two features, eight samples: feature 0 keeps one value, feature 1 varies. */
+static void fill_flat_and_varying(float *data, float flat, float low, float high)
+{
+    for (int s = 0; s < 8; s++) {
+        data[s * 2] = flat;
+        data[s * 2 + 1] = s % 2 ? high : low;
+    }
+}
+
+/* A channel that is flat in the source session and works in the target one */
+static void test_transfer_flat_source_feature(void)
+{
+    static eni_transfer_t xfer;
+    float src[16], tgt[16];
+    TEST(transfer_flat_source_feature);
+    fill_flat_and_varying(src, 5.0f, 1.0f, 3.0f);
+    fill_flat_and_varying(tgt, 0.0f, 10.0f, 14.0f);
+    for (int s = 0; s < 8; s++) tgt[s * 2] = s % 2 ? 4.0f : 2.0f;
+
+    assert(eni_transfer_init(&xfer, 2) == ENI_OK);
+    assert(eni_transfer_fit_source(&xfer, src, 8) == ENI_OK);
+    assert(eni_transfer_fit_target(&xfer, tgt, 8) == ENI_OK);
+    assert(eni_transfer_compute_alignment(&xfer) == ENI_OK);
+
+    const float in[2] = {5.5f, 3.0f};
+    float out[2];
+    assert(eni_transfer_apply(&xfer, in, out, 2) == ENI_OK);
+    /* 0.5 above the source mean is 0.5 above the target mean */
+    if (fabsf(out[0] - 3.5f) > 1e-4f) { FAIL("flat feature was scaled"); return; }
+    /* The other feature is still scaled by 2 / 1 */
+    if (fabsf(out[1] - 14.0f) > 1e-4f) { FAIL("varying feature is wrong"); return; }
+    PASS();
+}
+
+/* The mean of equal samples can be rounded, which must not count as variation */
+static void test_transfer_flat_feature_with_rounded_mean(void)
+{
+    static eni_transfer_t xfer;
+    float src[7], tgt[7];
+    TEST(transfer_flat_feature_with_rounded_mean);
+    for (int s = 0; s < 7; s++) {
+        src[s] = 1000.1f;
+        tgt[s] = (float)s;
+    }
+    assert(eni_transfer_init(&xfer, 1) == ENI_OK);
+    assert(eni_transfer_fit_source(&xfer, src, 7) == ENI_OK);
+    assert(eni_transfer_fit_target(&xfer, tgt, 7) == ENI_OK);
+    assert(eni_transfer_compute_alignment(&xfer) == ENI_OK);
+
+    const float in = 1001.1f;
+    float out;
+    assert(eni_transfer_apply(&xfer, &in, &out, 1) == ENI_OK);
+    if (fabsf(out - 4.0f) > 1e-2f) { FAIL("flat feature was scaled"); return; }
+    PASS();
+}
+
 int main(void)
 {
     printf("=== Session & Calibration Tests ===\n");
@@ -256,6 +312,8 @@ int main(void)
     test_calibration_pipeline();
     test_calibration_baseline_with_offset();
     test_transfer_learning();
+    test_transfer_flat_source_feature();
+    test_transfer_flat_feature_with_rounded_mean();
     printf("\n%d/%d tests passed\n", tests_passed, tests_run);
     return tests_failed > 0 ? 1 : 0;
 }
