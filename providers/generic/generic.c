@@ -196,10 +196,10 @@ static eni_status_t generic_poll(eni_provider_t *prov, eni_event_t *ev)
 
     /* Parse received data into event */
     if (ev) {
-        ev->type = ENI_EVENT_RAW;
+        /* Every header field, not just the type: ev is often uninitialised. */
+        eni_event_init(ev, ENI_EVENT_RAW, "generic");
         size_t copy_len = (size_t)n < ENI_EVENT_PAYLOAD_MAX ? (size_t)n : ENI_EVENT_PAYLOAD_MAX;
-        memcpy(ev->payload.raw.data, buf, copy_len);
-        ev->payload.raw.len = copy_len;
+        eni_event_set_raw(ev, buf, copy_len);
     }
     return ENI_OK;
 #else
@@ -220,10 +220,10 @@ static eni_status_t generic_poll(eni_provider_t *prov, eni_event_t *ev)
     if (n <= 0) return ENI_ERR_TIMEOUT;
 
     if (ev) {
-        ev->type = ENI_EVENT_RAW;
+        /* Every header field, not just the type: ev is often uninitialised. */
+        eni_event_init(ev, ENI_EVENT_RAW, "generic");
         size_t copy_len = (size_t)n < ENI_EVENT_PAYLOAD_MAX ? (size_t)n : ENI_EVENT_PAYLOAD_MAX;
-        memcpy(ev->payload.raw.data, buf, copy_len);
-        ev->payload.raw.len = copy_len;
+        eni_event_set_raw(ev, buf, copy_len);
     }
     return ENI_OK;
 #endif
