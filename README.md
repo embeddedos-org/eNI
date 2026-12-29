@@ -99,8 +99,9 @@ cmake --build build --parallel
 ctest --test-dir build --output-on-failure
 ```
 
-On macOS (Apple clang) this configures, builds and passes all 60 CTest tests
-(41 unit, 18 integration including CLI checks, 1 stress).
+On macOS (Apple clang) this configures, builds and passes every CTest test. The
+tests are labelled `unit`, `integration` (which includes the CLI checks) and
+`stress`; `ctest --test-dir build -N` lists them.
 
 Try the CLI:
 
