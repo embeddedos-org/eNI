@@ -5,6 +5,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <assert.h>
+#include "eni/log.h"
 #include "eni_platform/platform.h"
 #include "eni_fw/stream_bus.h"
 
@@ -118,6 +119,47 @@ static void test_thread_create_join(void)
     PASS();
 }
 
+#define LOG_LINES 2000
+#define LOG_TEXT  "one whole line from one thread"
+
+static void *log_thread(void *arg)
+{
+    (void)arg;
+    for (int i = 0; i < LOG_LINES; i++) ENI_LOG_WARN("mod", "%s", LOG_TEXT);
+    return NULL;
+}
+
+/* Every line must be one prefix followed by one message. */
+static void test_log_lines_do_not_mix(void)
+{
+    TEST(log_lines_do_not_mix);
+    FILE *tmp = tmpfile();
+    assert(tmp != NULL);
+    eni_log_set_output(tmp);
+
+    eni_thread_t t[4];
+    for (int i = 0; i < 4; i++) assert(eni_thread_create(&t[i], log_thread, NULL) == ENI_OK);
+    for (int i = 0; i < 4; i++) assert(eni_thread_join(&t[i], NULL) == ENI_OK);
+    eni_log_set_output(NULL);
+
+    const char *want = " [WARN] [mod] " LOG_TEXT "\n";
+    const size_t stamp = strlen("2026-01-01 00:00:00");
+    int lines = 0, bad = 0;
+    char line[512];
+    rewind(tmp);
+    while (fgets(line, sizeof(line), tmp)) {
+        lines++;
+        if (strlen(line) != stamp + strlen(want) || strcmp(line + stamp, want) != 0) bad++;
+    }
+    fclose(tmp);
+    if (bad > 0 || lines != 4 * LOG_LINES) {
+        printf("(%d of %d lines mixed) ", bad, lines);
+        FAIL("log lines from different threads are mixed");
+        return;
+    }
+    PASS();
+}
+
 static void test_stream_bus_threadsafe(void)
 {
     TEST(stream_bus_threadsafe);
@@ -156,6 +198,7 @@ int main(void)
     test_condvar_timedwait();
     test_atomics();
     test_thread_create_join();
+    test_log_lines_do_not_mix();
     test_stream_bus_threadsafe();
     printf("\n%d/%d tests passed\n", tests_passed, tests_run);
     return tests_failed > 0 ? 1 : 0;
