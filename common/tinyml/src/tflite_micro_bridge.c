@@ -158,11 +158,12 @@ eni_tflite_status_t eni_tflite_set_input(eni_tflite_interpreter_t *interp, int i
     uint32_t tensor_bytes = (uint32_t)interp->input_info[index].bytes;
     if (tensor_bytes == 0) tensor_bytes = (uint32_t)size;
 
-    size_t copy_size = size < tensor_bytes ? size : tensor_bytes;
-    if (offset + copy_size > interp->arena_size)
+    /* A short copy would leave the rest of the previous input in place. */
+    if (size != tensor_bytes) return ENI_TFLITE_ERR_TENSOR;
+    if (offset + size > interp->arena_size)
         return ENI_TFLITE_ERR_ARENA;
 
-    memcpy(&interp->arena[offset], data, copy_size);
+    memcpy(&interp->arena[offset], data, size);
     return ENI_TFLITE_OK;
 #endif
 }

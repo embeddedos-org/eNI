@@ -414,6 +414,19 @@ if(ENI_BUILD_SESSION)
     endif()
 endif()
 
+# test_tflite_input_size: TFLite bridge input size check (common/tinyml). Nothing
+# builds common/tinyml, so compile the source into the test.
+add_executable(eni_test_tflite_input_size
+    test_tflite_input_size.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/../common/tinyml/src/tflite_micro_bridge.c)
+target_include_directories(eni_test_tflite_input_size PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/../common/tinyml/include)
+if(UNIX AND NOT APPLE)
+    target_link_libraries(eni_test_tflite_input_size PRIVATE m)
+endif()
+add_test(NAME eni_tflite_input_size_tests COMMAND eni_test_tflite_input_size)
+set_tests_properties(eni_tflite_input_size_tests PROPERTIES LABELS "unit")
+
 # Minimal session debug test (always builds)
 if(ENI_BUILD_SESSION)
     add_executable(eni_test_mini_session test_mini_session.c)

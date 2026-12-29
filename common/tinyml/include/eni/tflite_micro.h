@@ -52,6 +52,8 @@ typedef struct {
 } eni_tflite_interpreter_t;
 
 eni_tflite_status_t eni_tflite_init(eni_tflite_interpreter_t *interp, const eni_tflite_config_t *config);
+/* size must be the byte size of the tensor (eni_tflite_get_input_info);
+ * otherwise nothing is copied and ENI_TFLITE_ERR_TENSOR is returned. */
 eni_tflite_status_t eni_tflite_set_input(eni_tflite_interpreter_t *interp, int index, const void *data, size_t size);
 eni_tflite_status_t eni_tflite_invoke(eni_tflite_interpreter_t *interp);
 eni_tflite_status_t eni_tflite_get_output(const eni_tflite_interpreter_t *interp, int index, void *data, size_t size);
