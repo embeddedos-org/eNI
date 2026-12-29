@@ -11,9 +11,8 @@
 
 /* TFLite FlatBuffer model format magic bytes */
 #define TFLITE_MAGIC_SIZE 4
-static const uint8_t TFLITE_MAGIC[TFLITE_MAGIC_SIZE] = {0x20, 0x00, 0x00, 0x00};
-/* Alternative: "TFL3" magic at offset 4 */
-static const uint8_t TFLITE_MAGIC2[TFLITE_MAGIC_SIZE] = {'T', 'F', 'L', '3'};
+/* FlatBuffer file identifier, at offset 4 after the root table offset */
+static const uint8_t TFLITE_MAGIC[TFLITE_MAGIC_SIZE] = {'T', 'F', 'L', '3'};
 
 /* Internal arena layout:
  * [0..input_size-1]           = input tensor data
@@ -44,7 +43,8 @@ static int parse_tflite_model(const uint8_t *data, uint32_t size,
 {
     if (size < 8) return -1;
 
-    /* Validate model format: either starts with offset or has TFL3 at byte 4 */
+    /* Validate model format: every .tflite file has TFL3 at byte 4 */
+    if (memcmp(data + 4, TFLITE_MAGIC, TFLITE_MAGIC_SIZE) != 0) return -1;
     uint32_t root_offset = fb_read_u32(data, 0);
     if (root_offset >= size) return -1;
 
@@ -111,17 +111,7 @@ eni_tflite_status_t eni_tflite_init(eni_tflite_interpreter_t *interp, const eni_
 #else
     /* Fallback: parse model FlatBuffer header for metadata */
     if (parse_tflite_model(config->model_data, config->model_size, interp) != 0) {
-        /* Can't parse model, use defaults */
-        interp->num_inputs = 1;
-        interp->num_outputs = 1;
-        interp->input_info[0].type = ENI_TFLITE_TYPE_FLOAT32;
-        interp->input_info[0].dims[0] = 1;
-        interp->input_info[0].num_dims = 1;
-        interp->input_info[0].bytes = 4;
-        interp->output_info[0].type = ENI_TFLITE_TYPE_FLOAT32;
-        interp->output_info[0].dims[0] = 1;
-        interp->output_info[0].num_dims = 1;
-        interp->output_info[0].bytes = 4;
+        return ENI_TFLITE_ERR_MODEL;
     }
 
     /* Store model reference for invoke */
