@@ -76,9 +76,9 @@ int eni_ros2_init(eni_ros2_node_t *node, const eni_ros2_config_t *config)
     }
 
     /* Create node */
-    rc = rclc_node_init_default(&node->node, config->node_name, "", &node->support);
+    rc = rclc_node_init_default(&node->node, node->config.node_name, "", &node->support);
     if (rc != RCL_RET_OK) {
-        printf("[ROS2] Failed to create node '%s': %d\n", config->node_name, (int)rc);
+        printf("[ROS2] Failed to create node '%s': %d\n", node->config.node_name, (int)rc);
         return -1;
     }
 
@@ -86,7 +86,7 @@ int eni_ros2_init(eni_ros2_node_t *node, const eni_ros2_config_t *config)
     rc = rclc_publisher_init_default(
         &node->intent_pub, &node->node,
         ROSIDL_GET_MSG_TYPE_SUPPORT(std_msgs, msg, String),
-        config->intent_topic);
+        node->config.intent_topic);
     if (rc != RCL_RET_OK) {
         printf("[ROS2] Failed to create intent publisher: %d\n", (int)rc);
         return -1;
@@ -96,7 +96,7 @@ int eni_ros2_init(eni_ros2_node_t *node, const eni_ros2_config_t *config)
     rc = rclc_publisher_init_default(
         &node->signal_pub, &node->node,
         ROSIDL_GET_MSG_TYPE_SUPPORT(std_msgs, msg, Float32MultiArray),
-        config->signal_topic);
+        node->config.signal_topic);
     if (rc != RCL_RET_OK) {
         printf("[ROS2] Failed to create signal publisher: %d\n", (int)rc);
         return -1;
@@ -106,7 +106,7 @@ int eni_ros2_init(eni_ros2_node_t *node, const eni_ros2_config_t *config)
     rc = rclc_subscription_init_default(
         &node->feedback_sub, &node->node,
         ROSIDL_GET_MSG_TYPE_SUPPORT(std_msgs, msg, String),
-        config->feedback_topic);
+        node->config.feedback_topic);
     if (rc != RCL_RET_OK) {
         printf("[ROS2] Failed to create feedback subscriber: %d\n", (int)rc);
         return -1;
