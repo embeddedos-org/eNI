@@ -577,6 +577,43 @@ static void test_edf_read_annotations_bounds_scan_to_file(void)
     if (ok) PASS();
 }
 
+/* A record that cannot be read or sought to used to be skipped, and the call
+ * still returned ENI_OK, so the caller could not tell a failed read from a
+ * file without annotations (#94). */
+static void test_edf_read_annotations_reports_io_errors(void)
+{
+    TEST(edf_read_annotations_reports_io_errors);
+    const char *path = "/tmp/eni_test_annot_io.edf";
+    static const char tals[64] =
+        "+0" "\x14" "\x14" "\0"
+        "+1.5" "\x15" "2" "\x14" "Stim on" "\x14" "\0";
+
+    /* Every read fails: the stream is open for writing only. */
+    static eni_edf_file_t rd;
+    assert(read_back_tals(path, tals, (int)sizeof(tals), &rd) == ENI_OK);
+    fclose(rd.fp);
+    rd.fp = fopen(path, "ab");
+    assert(rd.fp);
+    eni_status_t read_rc = eni_edf_read_annotations(&rd);
+    eni_edf_close(&rd);
+
+    /* The seek fails: the record's offset is negative. */
+    assert(eni_edf_open(&rd, path) == ENI_OK);
+    rd.data_offset = -1000000;
+    eni_status_t seek_rc = eni_edf_read_annotations(&rd);
+    eni_edf_close(&rd);
+    remove(path);
+
+    if (read_rc != ENI_ERR_IO || seek_rc != ENI_ERR_IO) {
+        char msg[200];
+        snprintf(msg, sizeof(msg), "failed read: rc=%d, failed seek: rc=%d (want %d)",
+                 (int)read_rc, (int)seek_rc, (int)ENI_ERR_IO);
+        FAIL(msg);
+    } else {
+        PASS();
+    }
+}
+
 static void test_bdf_header_full_width_fields(void)
 {
     TEST(bdf_header_full_width_fields);
@@ -989,6 +1026,7 @@ int main(void)
     test_edf_read_annotations_reports_table_full();
     test_edf_read_annotations_complete_read_reports_no_loss();
     test_edf_read_annotations_bounds_scan_to_file();
+    test_edf_read_annotations_reports_io_errors();
     test_bdf_header_full_width_fields();
     test_annotation_system();
     test_xdf_open_sets_sample_count();

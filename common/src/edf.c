@@ -223,13 +223,19 @@ eni_status_t eni_edf_read_annotations(eni_edf_file_t *edf)
         for (int c = 0; c < annot_ch; c++)
             offset += edf->header.channels[c].samples_per_record * 2;
 
-        if (fseek(edf->fp, (long)offset, SEEK_SET) != 0) continue;
+        /* The scan covers only records the file holds, so a seek or read
+         * that fails is an I/O error, not the end of a short file. */
+        if (fseek(edf->fp, (long)offset, SEEK_SET) != 0) return ENI_ERR_IO;
 
         int annot_bytes = edf->header.channels[annot_ch].samples_per_record * 2;
         char *buf = (char *)malloc((size_t)annot_bytes + 1);
         if (!buf) return ENI_ERR_NOMEM;
 
         size_t nread = fread(buf, 1, (size_t)annot_bytes, edf->fp);
+        if (nread != (size_t)annot_bytes) {
+            free(buf);
+            return ENI_ERR_IO;
+        }
         buf[nread] = '\0';
 
         /* Parse every TAL in the signal. A TAL is

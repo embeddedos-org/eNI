@@ -67,6 +67,9 @@ eni_status_t eni_edf_read_record(eni_edf_file_t *edf, int64_t record_idx,
  *
  * Returns ENI_ERR_INVALID when edf is NULL or has no open file handle.
  *
+ * Returns ENI_ERR_IO when a record cannot be read. The scan stops there; the
+ * annotations of the records before it are still valid.
+ *
  * The scan is bounded by the records the file actually contains, not by the
  * record count its header claims, so a malformed header cannot make this
  * run for longer than the file warrants.
