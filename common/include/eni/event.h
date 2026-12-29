@@ -7,6 +7,10 @@
 
 #include "eni/types.h"
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 #define ENI_EVENT_INTENT_MAX    64
 #define ENI_EVENT_PAYLOAD_MAX   4096
 #define ENI_EVENT_FEATURES_MAX  32
@@ -68,5 +72,9 @@ eni_status_t eni_event_set_intent(eni_event_t *ev, const char *intent, float con
 eni_status_t eni_event_add_feature(eni_event_t *ev, const char *name, float value);
 eni_status_t eni_event_set_raw(eni_event_t *ev, const uint8_t *data, size_t len);
 void         eni_event_print(const eni_event_t *ev);
+
+#ifdef __cplusplus
+}
+#endif
 
 #endif /* ENI_EVENT_H */

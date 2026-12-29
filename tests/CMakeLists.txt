@@ -92,6 +92,17 @@ eni_add_memcheck_target(eni_test_normalizer)
 
 # --- BCI Feature Tests ---
 
+# The C headers must also work in a C++ program. Skipped without a C++ compiler.
+include(CheckLanguage)
+check_language(CXX)
+if(CMAKE_CXX_COMPILER)
+    enable_language(CXX)
+    add_executable(eni_test_headers_cpp test_headers_cpp.cpp)
+    target_link_libraries(eni_test_headers_cpp PRIVATE eni_common eni_platform)
+    add_test(NAME eni_headers_cpp_tests COMMAND eni_test_headers_cpp)
+    set_tests_properties(eni_headers_cpp_tests PROPERTIES LABELS "unit")
+endif()
+
 # test_event_feedback: Feedback event types
 add_executable(eni_test_event_feedback test_event_feedback.c)
 target_link_libraries(eni_test_event_feedback PRIVATE eni_common)

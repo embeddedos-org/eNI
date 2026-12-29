@@ -7,6 +7,10 @@
 
 #include "eni/types.h"
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 #define ENI_CONFIG_MAX_PROVIDERS 8
 #define ENI_CONFIG_MAX_ALLOW     32
 #define ENI_CONFIG_MAX_DENY      32
@@ -94,5 +98,9 @@ eni_status_t eni_config_init(eni_config_t *cfg);
 eni_status_t eni_config_load_file(eni_config_t *cfg, const char *path);
 eni_status_t eni_config_load_defaults(eni_config_t *cfg, eni_variant_t variant);
 void         eni_config_dump(const eni_config_t *cfg);
+
+#ifdef __cplusplus
+}
+#endif
 
 #endif /* ENI_CONFIG_H */

@@ -7,6 +7,10 @@
 
 #include "eni/types.h"
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 #define ENI_POLICY_MAX_RULES 64
 #define ENI_POLICY_ACTION_MAX 64
 
@@ -43,5 +47,9 @@ eni_policy_verdict_t eni_policy_evaluate(const eni_policy_engine_t *engine,
                                          const char *action);
 eni_status_t        eni_policy_set_default_deny(eni_policy_engine_t *engine, bool deny);
 void                eni_policy_dump(const eni_policy_engine_t *engine);
+
+#ifdef __cplusplus
+}
+#endif
 
 #endif /* ENI_POLICY_H */

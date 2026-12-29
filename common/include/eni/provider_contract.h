@@ -8,6 +8,10 @@
 #include "eni/types.h"
 #include "eni/event.h"
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 #define ENI_PROVIDER_NAME_MAX 64
 
 typedef struct eni_provider_s eni_provider_t;
@@ -37,5 +41,9 @@ eni_status_t eni_provider_start(eni_provider_t *prov);
 eni_status_t eni_provider_poll(eni_provider_t *prov, eni_event_t *ev);
 eni_status_t eni_provider_stop(eni_provider_t *prov);
 void         eni_provider_shutdown(eni_provider_t *prov);
+
+#ifdef __cplusplus
+}
+#endif
 
 #endif /* ENI_PROVIDER_CONTRACT_H */

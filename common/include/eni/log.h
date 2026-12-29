@@ -8,6 +8,10 @@
 #include "eni/types.h"
 #include <stdio.h>
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 void eni_log_set_level(eni_log_level_t level);
 void eni_log_set_output(FILE *fp);
 void eni_log_write(eni_log_level_t level, const char *module, const char *fmt, ...);
@@ -18,5 +22,9 @@ void eni_log_write(eni_log_level_t level, const char *module, const char *fmt, .
 #define ENI_LOG_WARN(mod, ...)  eni_log_write(ENI_LOG_WARN,  mod, __VA_ARGS__)
 #define ENI_LOG_ERROR(mod, ...) eni_log_write(ENI_LOG_ERROR, mod, __VA_ARGS__)
 #define ENI_LOG_FATAL(mod, ...) eni_log_write(ENI_LOG_FATAL, mod, __VA_ARGS__)
+
+#ifdef __cplusplus
+}
+#endif
 
 #endif /* ENI_LOG_H */
