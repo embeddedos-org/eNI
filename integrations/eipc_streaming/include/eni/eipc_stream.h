@@ -58,6 +58,9 @@ typedef struct {
 
 eni_stream_status_t eni_stream_init(eni_stream_session_t *session, const eni_stream_config_t *config);
 eni_stream_status_t eni_stream_connect(eni_stream_session_t *session);
+/* Send count samples as one packet. A packet holds ENI_STREAM_MAX_PACKET_SIZE
+ * bytes, 1024 samples; more are refused and nothing is sent: ENI_STREAM_ERR_SEND,
+ * or ENI_STREAM_ERR_COMPRESS with delta compression. */
 eni_stream_status_t eni_stream_send(eni_stream_session_t *session, const float *samples, uint32_t count, uint64_t timestamp);
 eni_stream_status_t eni_stream_flush(eni_stream_session_t *session);
 eni_stream_status_t eni_stream_disconnect(eni_stream_session_t *session);

@@ -180,18 +180,18 @@ eni_stream_status_t eni_stream_send(eni_stream_session_t *session, const float *
 
     eni_stream_packet_t *pkt = &session->ring[session->ring_head];
     pkt->timestamp = timestamp;
-    pkt->sequence = session->sequence++;
     pkt->num_samples = count;
 
     if (session->config.compression == ENI_STREAM_COMPRESS_DELTA) {
         eni_stream_status_t st = delta_compress(samples, count, pkt->data, &pkt->data_len, ENI_STREAM_MAX_PACKET_SIZE);
         if (st != ENI_STREAM_OK) return st;
     } else {
-        uint32_t bytes = count * sizeof(float);
-        if (bytes > ENI_STREAM_MAX_PACKET_SIZE) bytes = ENI_STREAM_MAX_PACKET_SIZE;
+        if (count > ENI_STREAM_MAX_PACKET_SIZE / sizeof(float)) return ENI_STREAM_ERR_SEND;
+        uint32_t bytes = count * (uint32_t)sizeof(float);
         memcpy(pkt->data, samples, bytes);
         pkt->data_len = bytes;
     }
+    pkt->sequence = session->sequence++; /* a refused packet uses no number */
 
     session->ring_head = (session->ring_head + 1) % ENI_STREAM_RING_CAPACITY;
     session->ring_count++;
