@@ -1,26 +1,21 @@
 # Requirements Traceability Matrix — eni
 
-## Format: Requirement -> Design -> Implementation -> Test -> Release
+## Format: Requirement -> Design -> Implementation -> Test
 
-| Req ID | Requirement | Design Doc | Source File | Test Case | Release |
-|--------|-------------|------------|-------------|-----------|---------|
-| REQ-001 | RTOS task scheduling | kernel.h API | kernel/src/task.c | test_kernel.c:test_task_create | v0.1.0 |
-| REQ-002 | Mutual exclusion | kernel.h mutex API | kernel/src/sync.c | test_kernel.c:test_mutex | v0.1.0 |
-| REQ-003 | Message passing | kernel.h queue API | kernel/src/ipc.c | test_kernel.c:test_queue | v0.1.0 |
-| REQ-004 | SHA-256 hashing | crypto.h API | services/crypto/src/sha256.c | test_crypto.c:test_sha256_nist | v0.1.0 |
-| REQ-005 | OTA firmware update | ota.h API | services/ota/src/ota.c | test_ota.c:test_ota_full_update | v0.1.0 |
-| REQ-006 | Sensor data filtering | sensor.h API | services/sensor/src/sensor.c | test_sensor.c:test_sensor_filter | v0.1.0 |
-| REQ-007 | PID motor control | motor_ctrl.h API | services/motor/src/motor_ctrl.c | — | v0.1.0 |
-| REQ-008 | File system operations | filesystem.h API | services/filesystem/src/filesystem.c | test_filesystem.c | v0.1.0 |
-| REQ-009 | GDB remote debug | gdb_stub.h API | debug/src/gdb_stub.c | test_debug.c:test_gdb_* | v0.1.0 |
-| REQ-010 | Core dump capture | coredump.h API | debug/src/coredump.c | test_debug.c:test_coredump_* | v0.1.0 |
-| REQ-011 | Service lifecycle | service.h API | services/init/src/service.c | test_service.c | v0.1.0 |
-| REQ-012 | Driver hot-plug | driver.h API | drivers/src/driver.c | test_drivers.c | v0.1.0 |
-| REQ-013 | Device tree parsing | devicetree.h API | drivers/devicetree/devicetree.c | — | v0.1.0 |
-| REQ-014 | Secure boot chain | eboot headers | core/eboot/stage0+stage1 | test_bootctl.c | v0.1.0 |
-| REQ-015 | Cross-platform build | CMakeLists.txt | CI workflow | CI 3 platforms | v0.1.0 |
+The requirements are the functions that the root `README.md` lists under "What it
+does". Paths are relative to the repository root. This is a selection, not a complete
+requirements list.
 
-## Traceability Coverage
-- Requirements with tests: 12/15 (80%)
-- Requirements with implementation: 15/15 (100%)
-- Requirements in release: 15/15 (100%)
+| Req ID | Requirement | Interface | Source File | Test Case |
+|--------|-------------|-----------|-------------|-----------|
+| ENI-01 | Provider contract; simulated EEG source | `common/include/eni/provider_contract.h` | `providers/eeg/eeg.c` | `tests/test_provider_eeg.c`: `test_eeg_provider_vtable`, `test_eeg_connect_rejects_invalid` |
+| ENI-02 | FFT, power spectral density and feature extraction | `common/include/eni/dsp.h` | `common/src/dsp.c` | `tests/test_dsp.c`: `test_fft_known_sine`, `test_psd`, `test_feature_extraction` |
+| ENI-03 | Intent decoding from signal features | `common/include/eni/decoder.h` | `common/src/decoder.c` | `tests/test_decoder.c`: `test_energy_decoder_idle`, `test_nn_decoder_fallback` |
+| ENI-04 | NN inference; refusal of malformed models | `common/include/eni/nn.h` | `common/src/nn.c` | `tests/test_nn.c`: `test_nn_load_bad_magic`, `test_nn_forward_identity` |
+| ENI-05 | Stimulation limits: amplitude, interval, daily count | `common/include/eni/stim_safety.h` | `common/src/stim_safety.c` | `tests/test_stim_safety.c`: `test_safety_check_absolute_exceed`, `test_safety_rate_limit`, `test_safety_daily_count` |
+| ENI-06 | EDF+ recording that reads back | `common/include/eni/edf.h` | `common/src/edf.c` | `tests/test_data_formats.c`: `test_edf_write_read_roundtrip` |
+| ENI-07 | Session lifecycle and calibration | `common/include/eni/session.h`, `common/include/eni/calibration.h` | `common/src/session.c`, `common/src/calibration.c` | `tests/test_session_calibration.c`: `test_session_lifecycle`, `test_calibration_pipeline` |
+| ENI-08 | Policy decision before a tool runs | `common/include/eni/policy.h` | `common/src/policy.c` | `tests/test_policy.c`: `test_policy_evaluate_deny`, `test_policy_default_deny` |
+| ENI-09 | Bounded reconnect delay | `common/include/eni/recovery.h` | `common/src/recovery.c` | `tests/test_recovery.c`: `test_delay_never_exceeds_max` |
+| ENI-10 | Event delivery between threads | `framework/include/eni_fw/stream_bus.h` | `framework/src/stream_bus.c` | `tests/test_stream_bus_extended.c`: `test_bus_concurrent_producers` |
+| ENI-11 | Threads, mutexes and condition variables | `platform/include/eni_platform/platform.h` | `platform/linux/platform_linux.c`, `platform/macos/platform_macos.c`, `platform/windows/platform_windows.c` | `tests/test_platform_extended.c`: `test_condvar_wait_signal`, `test_mutex_trylock` |
