@@ -30,7 +30,8 @@ eni_platform_info_t eni_platform_info(void)
 void eni_platform_sleep_ms(uint32_t ms)
 {
     struct timespec ts = { .tv_sec = ms / 1000, .tv_nsec = (ms % 1000) * 1000000L };
-    nanosleep(&ts, NULL);
+    /* A signal ends nanosleep() early; go on with the time that is left. */
+    while (nanosleep(&ts, &ts) == -1 && errno == EINTR) { }
 }
 
 uint64_t eni_platform_monotonic_ms(void)
