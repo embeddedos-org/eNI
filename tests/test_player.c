@@ -87,6 +87,45 @@ static void test_play_after_pause_before_play(void)
     PASS();
 }
 
+/* play() on a player that reached the end must play the file again. */
+static void test_play_again_after_end(void)
+{
+    TEST(player_play_again_after_end);
+    if (!write_test_edf()) { FAIL("could not write the test EDF"); return; }
+
+    eni_player_t player;
+    if (eni_player_open(&player, k_path) != ENI_OK) { FAIL("open failed"); remove(k_path); return; }
+    g_records_seen = 0;
+    eni_player_set_callback(&player, count_records, NULL);
+    eni_player_play(&player);
+    wait_for_records(NUM_RECORDS);
+    /* Let the thread reach the end of the file by itself */
+    for (int i = 0; i < 200; i++) {
+        eni_mutex_lock(&player.lock);
+        bool ended = player.state == ENI_PLAYER_STOPPED;
+        eni_mutex_unlock(&player.lock);
+        if (ended) break;
+        eni_platform_sleep_ms(10);
+    }
+    eni_player_stop(&player);
+
+    g_records_seen = 0;
+    eni_status_t rc = eni_player_play(&player);
+    wait_for_records(NUM_RECORDS);
+    eni_player_stop(&player);
+    eni_player_close(&player);
+    remove(k_path);
+
+    if (rc != ENI_OK || g_records_seen != NUM_RECORDS) {
+        char msg[96];
+        snprintf(msg, sizeof(msg), "second play() returned %d and delivered %d of %d records",
+                 (int)rc, g_records_seen, NUM_RECORDS);
+        FAIL(msg);
+        return;
+    }
+    PASS();
+}
+
 static void test_play_to_end(void)
 {
     TEST(player_play_to_end);
@@ -112,6 +151,7 @@ int main(void)
     printf("=== Player Tests ===\n");
     test_play_to_end();
     test_play_after_pause_before_play();
+    test_play_again_after_end();
     printf("\n%d/%d tests passed\n", tests_passed, tests_run);
     return tests_failed > 0 ? 1 : 0;
 }

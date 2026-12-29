@@ -11,6 +11,11 @@ static void *playback_thread_func(void *arg)
 {
     eni_player_t *p = (eni_player_t *)arg;
 
+    /* play() after the last record starts over; there is nothing left to play */
+    eni_mutex_lock(&p->lock);
+    if (p->current_record >= p->header.num_records) p->current_record = 0;
+    eni_mutex_unlock(&p->lock);
+
     while (1) {
         eni_mutex_lock(&p->lock);
         if (p->stop_requested || p->state == ENI_PLAYER_STOPPED) {
