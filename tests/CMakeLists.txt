@@ -272,6 +272,21 @@ if(ENI_BUILD_NN)
     set_tests_properties(eni_nn_extended_tests PROPERTIES LABELS "unit")
 endif()
 
+# test_ol_replay_cursor: online-learning replay order (common/nn). No library
+# builds common/nn/src, so compile the source into the test.
+if(ENI_BUILD_NN)
+    add_executable(eni_test_ol_replay_cursor
+        test_ol_replay_cursor.c
+        ${CMAKE_CURRENT_SOURCE_DIR}/../common/nn/src/online_learning.c)
+    target_include_directories(eni_test_ol_replay_cursor PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/../common/nn/include)
+    if(UNIX AND NOT APPLE)
+        target_link_libraries(eni_test_ol_replay_cursor PRIVATE m)
+    endif()
+    add_test(NAME eni_ol_replay_cursor_tests COMMAND eni_test_ol_replay_cursor)
+    set_tests_properties(eni_ol_replay_cursor_tests PROPERTIES LABELS "unit")
+endif()
+
 # Extended decoder tests
 if(ENI_BUILD_DECODER)
     add_executable(eni_test_decoder_extended test_decoder_extended.c)
