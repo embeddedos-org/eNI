@@ -8,6 +8,7 @@
 #include "eni_fw/stream_bus.h"
 #include "eni_fw/router.h"
 #include "eni_fw/feedback.h"
+#include "eni_fw/health.h"
 #include <math.h>
 
 static int tests_run = 0, tests_passed = 0, tests_failed = 0;
@@ -65,6 +66,33 @@ static void test_fw_feedback_init_nan_max(void)
     PASS();
 }
 
+static eni_health_status_t count_runs(void *ctx)
+{
+    (*(int *)ctx)++;
+    return ENI_HEALTH_UNHEALTHY;
+}
+
+/* The longest interval (49 days) is longer than the uptime of any test
+ * machine, and the clock counts from boot. The first tick must run the check
+ * all the same; the second must not. */
+static void test_health_first_tick_runs_check(void)
+{
+    TEST(health_first_tick_runs_check);
+    eni_health_monitor_t hm;
+    int runs = 0;
+    if (eni_health_monitor_init(&hm, 0) != ENI_OK) { FAIL("init failed"); return; }
+    eni_health_monitor_register(&hm, "slow", count_runs, &runs, UINT32_MAX);
+    eni_health_monitor_tick(&hm);
+    int first = runs;
+    eni_health_status_t status = eni_health_monitor_get_status(&hm);
+    eni_health_monitor_tick(&hm);
+    int second = runs;
+    eni_health_monitor_destroy(&hm);
+    if (first != 1 || status != ENI_HEALTH_UNHEALTHY) { FAIL("the first tick did not run the check"); return; }
+    if (second != 1) { FAIL("the check ran again before its interval"); return; }
+    PASS();
+}
+
 int main(void)
 {
     printf("=== ENI Framework Tests ===\n\n");
@@ -72,6 +100,7 @@ int main(void)
     test_stream_bus_push_pop();
     test_router_classify();
     test_fw_feedback_init_nan_max();
+    test_health_first_tick_runs_check();
     printf("\n=== Results: %d/%d passed, %d failed ===\n",
            tests_passed, tests_run, tests_failed);
     return tests_failed > 0 ? 1 : 0;
