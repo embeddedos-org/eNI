@@ -197,6 +197,12 @@ eni_status_t eni_fw_decoder_swap_model(eni_fw_decoder_t *dec,
     dec->ops[index] = new_ops;
     dec->hot_swaps++;
 
+    /* Rank all classes of the new decoder. Other ensemble members keep
+     * theirs, so the limit goes down only for a decoder on its own. */
+    int new_classes = new_cfg->num_classes > 0 ? new_cfg->num_classes : ENI_DECODE_MAX_CLASSES;
+    if (dec->decoder_count == 1 || new_classes > dec->num_classes)
+        dec->num_classes = new_classes;
+
     eni_mutex_unlock(&dec->lock);
 
     ENI_LOG_INFO("fw.dec", "hot-swapped decoder[%d] to '%s' (total swaps=%llu)",
