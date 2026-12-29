@@ -36,14 +36,17 @@ eni_status_t eni_profile_save(const eni_profile_t *profile, const char *path)
     fprintf(fp, "  \"total_sessions\": %u,\n", profile->total_sessions);
     fprintf(fp, "  \"total_time_ms\": %llu,\n", (unsigned long long)profile->total_time_ms);
 
+    /* 9 significant digits bring back the same float. A fixed number of
+     * decimals would turn a small gain, such as 1/std of raw ADC counts,
+     * into 0. */
     fprintf(fp, "  \"channel_gains\": [");
     for (int i = 0; i < profile->num_channels; i++)
-        fprintf(fp, "%s%.6f", i > 0 ? "," : "", profile->channel_gains[i]);
+        fprintf(fp, "%s%.9g", i > 0 ? "," : "", (double)profile->channel_gains[i]);
     fprintf(fp, "],\n");
 
     fprintf(fp, "  \"channel_offsets\": [");
     for (int i = 0; i < profile->num_channels; i++)
-        fprintf(fp, "%s%.6f", i > 0 ? "," : "", profile->channel_offsets[i]);
+        fprintf(fp, "%s%.9g", i > 0 ? "," : "", (double)profile->channel_offsets[i]);
     fprintf(fp, "],\n");
 
     fprintf(fp, "  \"impedance_baseline\": [");
