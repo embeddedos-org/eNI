@@ -123,6 +123,13 @@ eni_dsp_artifact_t eni_dsp_artifact_detect(const float *signal, int n, float thr
     float max_amp = 0.0f;
     float max_diff = 0.0f;
     for (int i = 0; i < n; i++) {
+        /* NaN fails every comparison below, so it would look like a clean
+         * signal. One is enough to make all features of the epoch NaN. */
+        if (isnan(signal[i])) {
+            art.movement = true;
+            art.severity = 1.0f;
+            return art;
+        }
         float a = fabsf(signal[i]);
         if (a > max_amp) max_amp = a;
         if (i > 0) {
