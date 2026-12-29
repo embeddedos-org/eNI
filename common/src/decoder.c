@@ -122,9 +122,12 @@ static eni_status_t nn_decode(eni_decoder_t *dec, const eni_dsp_features_t *feat
     float output[ENI_DECODE_MAX_CLASSES];
     memset(output, 0, sizeof(output));
 
+#ifdef ENI_HAS_NN
     if (ctx->loaded) {
         eni_nn_forward(&ctx->model, input, output, ctx->num_classes);
-    } else {
+    } else
+#endif
+    {
         /* Fallback: simple heuristic when no model loaded */
         float alpha_ratio = (features->total_power > 1e-10f)
             ? features->band_power[2] / features->total_power : 0.0f;
