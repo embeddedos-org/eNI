@@ -13,13 +13,20 @@ class NeuralStream:
         self._running = False
 
     async def start(self):
-        """Start streaming neural data."""
+        """Start streaming neural data at ``sample_rate`` packets per second.
+
+        Packets are due at fixed times, so the time that polling, the
+        consumer and the sleep's own overhead take does not slow the stream
+        down. A late packet is sent at once until the stream has caught up.
+        """
         self._running = True
         interval = 1.0 / self._sample_rate
+        due = time.perf_counter()
         while self._running:
             packet = self._provider.poll()
             yield packet
-            await asyncio.sleep(interval)
+            due += interval
+            await asyncio.sleep(max(0.0, due - time.perf_counter()))
 
     def stop(self):
         """Stop the stream."""
