@@ -8,6 +8,20 @@
 #include <stdlib.h>
 #include <math.h>
 
+/* One 2nd-order section (RBJ cookbook, a0 normalised to 1). In double: at
+ * 30 kHz the coefficients of a 0.5 Hz corner do not fit in a float. */
+typedef struct {
+    double b0, b1, b2;
+    double a1, a2;
+} nl_biquad_t;
+
+typedef struct {
+    double x1, x2; /* previous inputs */
+    double y1, y2; /* previous outputs */
+} nl_biquad_state_t;
+
+enum { NL_FILT_HIGHPASS, NL_FILT_LOWPASS, NL_FILT_NOTCH, NL_FILT_COUNT };
+
 static struct {
     eni_nl_config_t cfg;
     eni_nl_state_t  state;
@@ -16,7 +30,50 @@ static struct {
     uint64_t        packet_idx;
     float           calibration_baseline[ENI_NEURALINK_PACKET_SIZE];
     int             calibrated;
+    nl_biquad_t       filt[NL_FILT_COUNT];
+    int               filt_notch_enabled;
+    nl_biquad_state_t filt_state[NL_FILT_COUNT][ENI_NEURALINK_PACKET_SIZE];
 } g_nl;
+
+/* Same filter chain as the EEG provider: high-pass at bandpass_low_hz and
+ * low-pass at bandpass_high_hz (Butterworth), then a notch with Q = 30. */
+static void nl_biquad_design(nl_biquad_t *c, int type, double freq, double fs) {
+    double w0 = 2.0 * 3.14159265358979 * freq / fs;
+    double cosw = cos(w0);
+    double q = (type == NL_FILT_NOTCH) ? 30.0 : 0.70710678118655;
+    double alpha = sin(w0) / (2.0 * q);
+    double a0 = 1.0 + alpha;
+    if (type == NL_FILT_HIGHPASS) {
+        c->b0 = (1.0 + cosw) / 2.0 / a0;
+        c->b1 = -(1.0 + cosw) / a0;
+    } else if (type == NL_FILT_LOWPASS) {
+        c->b0 = (1.0 - cosw) / 2.0 / a0;
+        c->b1 = (1.0 - cosw) / a0;
+    } else {
+        c->b0 = 1.0 / a0;
+        c->b1 = -2.0 * cosw / a0;
+    }
+    c->b2 = c->b0;
+    c->a1 = -2.0 * cosw / a0;
+    c->a2 = (1.0 - alpha) / a0;
+}
+
+static void nl_filter_configure(void) {
+    double fs = (double)g_nl.cfg.sample_rate;
+    /* Keep the band well-formed and below Nyquist. */
+    if (g_nl.cfg.bandpass_high_hz >= (float)g_nl.cfg.sample_rate / 2.0f)
+        g_nl.cfg.bandpass_high_hz = (float)g_nl.cfg.sample_rate * 0.45f;
+    if (g_nl.cfg.bandpass_low_hz >= g_nl.cfg.bandpass_high_hz)
+        g_nl.cfg.bandpass_low_hz = g_nl.cfg.bandpass_high_hz / 2.0f;
+    nl_biquad_design(&g_nl.filt[NL_FILT_HIGHPASS], NL_FILT_HIGHPASS,
+                     (double)g_nl.cfg.bandpass_low_hz, fs);
+    nl_biquad_design(&g_nl.filt[NL_FILT_LOWPASS], NL_FILT_LOWPASS,
+                     (double)g_nl.cfg.bandpass_high_hz, fs);
+    g_nl.filt_notch_enabled = (double)g_nl.cfg.notch_freq_hz < fs / 2.0;
+    if (g_nl.filt_notch_enabled)
+        nl_biquad_design(&g_nl.filt[NL_FILT_NOTCH], NL_FILT_NOTCH,
+                         (double)g_nl.cfg.notch_freq_hz, fs);
+}
 
 int eni_neuralink_init(const eni_nl_config_t *cfg) {
     if (!cfg) return -1;
@@ -29,6 +86,7 @@ int eni_neuralink_init(const eni_nl_config_t *cfg) {
     if (g_nl.cfg.bandpass_low_hz <= 0) g_nl.cfg.bandpass_low_hz = 0.5f;
     if (g_nl.cfg.bandpass_high_hz <= 0) g_nl.cfg.bandpass_high_hz = 300.0f;
     if (g_nl.cfg.notch_freq_hz <= 0) g_nl.cfg.notch_freq_hz = 60.0f;
+    nl_filter_configure();
     g_nl.initialized = 1;
     strncpy(g_nl.status.firmware_version, "0.1.0", 31);
     g_nl.status.electrode_count = g_nl.cfg.channels;
@@ -46,6 +104,7 @@ void eni_neuralink_deinit(void) {
 int eni_neuralink_connect(const char *device_addr) {
     if (!g_nl.initialized) return -1;
     if (g_nl.state != ENI_NL_STATE_DISCONNECTED) return -1;
+    memset(g_nl.filt_state, 0, sizeof(g_nl.filt_state));
     g_nl.state = ENI_NL_STATE_CONNECTING;
     if (device_addr) strncpy(g_nl.status.device_id, device_addr, 63);
     else strncpy(g_nl.status.device_id, "neuralink-sim-0", 63);
@@ -72,14 +131,21 @@ int eni_neuralink_stop_stream(void) {
     return 0;
 }
 
-static float bandpass_filter(float sample, float low, float high, float fs) {
-    /* Simple 1st-order IIR approximation */
-    float dt = 1.0f / fs;
-    float rc_low = 1.0f / (2.0f * 3.14159f * low);
-    float rc_high = 1.0f / (2.0f * 3.14159f * high);
-    float alpha_high = dt / (rc_high + dt);
-    float alpha_low = rc_low / (rc_low + dt);
-    return sample * alpha_high * alpha_low;
+static float nl_filter_sample(uint32_t ch, float sample) {
+    double v = (double)sample;
+    for (int i = 0; i < NL_FILT_COUNT; i++) {
+        if (i == NL_FILT_NOTCH && !g_nl.filt_notch_enabled) continue;
+        const nl_biquad_t *c = &g_nl.filt[i];
+        nl_biquad_state_t *s = &g_nl.filt_state[i][ch];
+        double y = c->b0 * v + c->b1 * s->x1 + c->b2 * s->x2
+                 - c->a1 * s->y1 - c->a2 * s->y2;
+        s->x2 = s->x1;
+        s->x1 = v;
+        s->y2 = s->y1;
+        s->y1 = y;
+        v = y;
+    }
+    return (float)v;
 }
 
 int eni_neuralink_read_packet(eni_nl_packet_t *pkt) {
@@ -106,10 +172,9 @@ int eni_neuralink_read_packet(eni_nl_packet_t *pkt) {
         if (((g_nl.packet_idx + ch * 37) % 500) < 3)
             spike = 80.0f * expf(-fabsf(t * 1000.0f - (float)(g_nl.packet_idx % 500)) * 2.0f);
         float raw = noise + alpha + spike;
-        /* Apply bandpass filter if enabled */
+        /* Apply band-pass and notch filters if enabled */
         if (g_nl.cfg.filter_enabled)
-            raw = bandpass_filter(raw, g_nl.cfg.bandpass_low_hz, g_nl.cfg.bandpass_high_hz,
-                                 (float)g_nl.cfg.sample_rate);
+            raw = nl_filter_sample(ch, raw);
         /* Subtract baseline if calibrated */
         if (g_nl.calibrated)
             raw -= g_nl.calibration_baseline[ch];

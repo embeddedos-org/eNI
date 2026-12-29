@@ -5,6 +5,9 @@
 #include <assert.h>
 #include <math.h>
 #include "eeg.h"
+#ifdef ENI_HAS_NEURALINK
+#include "neuralink.h"
+#endif
 #include "eni/dsp.h"
 #include "eni/decoder.h"
 #include "eni/feedback.h"
@@ -138,6 +141,49 @@ static void test_feedback_nan_confidence_not_triggered(void) {
     PASS("feedback_nan_confidence_not_triggered");
 }
 
+#ifdef ENI_HAS_NEURALINK
+/* Amplitude of the simulated 10 Hz rhythm (15 uV unfiltered) in the last of
+ * four seconds. */
+static float neuralink_alpha(uint32_t rate, float low, float high, float notch) {
+    eni_nl_config_t cfg = {0};
+    cfg.channels = 1;
+    cfg.sample_rate = rate;
+    cfg.filter_enabled = 1;
+    cfg.bandpass_low_hz = low;
+    cfg.bandpass_high_hz = high;
+    cfg.notch_freq_hz = notch;
+    assert(eni_neuralink_init(&cfg) == 0);
+    assert(eni_neuralink_connect("NL-FILTER") == 0);
+    double re = 0.0, im = 0.0;
+    for (uint32_t i = 0; i < 4 * rate; i++) {
+        eni_nl_packet_t pkt;
+        assert(eni_neuralink_read_packet(&pkt) == 0);
+        if (i < 3 * rate) continue;
+        double w = 2.0 * 3.14159265358979 * 10.0 * (double)i / (double)rate;
+        re += (double)pkt.channel_data[0] * cos(w);
+        im += (double)pkt.channel_data[0] * sin(w);
+    }
+    eni_neuralink_deinit();
+    return (float)(2.0 * sqrt(re * re + im * im) / (double)rate);
+}
+
+/* The filter must depend on frequency. It was one fixed gain (0.06 with the
+ * default band), and the notch frequency was not used. */
+static void test_neuralink_filter(void) {
+    float in_band = neuralink_alpha(30000, 0.5f, 300.0f, 60.0f);
+    float below   = neuralink_alpha(3000, 100.0f, 300.0f, 60.0f);
+    float above   = neuralink_alpha(3000, 0.5f, 1.0f, 60.0f);
+    float notched = neuralink_alpha(3000, 0.5f, 300.0f, 10.0f);
+    printf("    10 Hz: in band %.2f, below %.2f, above %.2f, notched %.2f\n",
+           (double)in_band, (double)below, (double)above, (double)notched);
+    assert(in_band > 13.5f && in_band < 16.5f);
+    assert(below < 1.5f);
+    assert(above < 1.5f);
+    assert(notched < 1.5f);
+    PASS("neuralink_filter");
+}
+#endif
+
 static void test_full_pipeline(void) {
     /* 1. EEG Provider → read data */
     eni_eeg_config_t eeg_cfg = {0};
@@ -210,6 +256,9 @@ int main(void) {
     test_dsp_to_decoder();
     test_decoder_to_feedback();
     test_feedback_nan_confidence_not_triggered();
+#ifdef ENI_HAS_NEURALINK
+    test_neuralink_filter();
+#endif
     test_full_pipeline();
     printf("\n=== ALL %d TESTS PASSED ===\n", passed);
     return 0;
