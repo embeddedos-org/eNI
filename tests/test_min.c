@@ -9,6 +9,7 @@
 #include "eni_min/filter.h"
 #include "eni_min/mapper.h"
 #include "eni_min/normalizer.h"
+#include "eni_min/service.h"
 
 static int tests_run    = 0;
 static int tests_passed = 0;
@@ -156,6 +157,54 @@ static void test_normalizer_passthrough(void)
     PASS();
 }
 
+/* ── Service tests ──────────────────────────────────────────── */
+
+/* A provider that has one event of the given type on every poll. */
+static eni_event_type_t g_poll_type;
+
+static eni_status_t typed_poll(eni_provider_t *prov, eni_event_t *ev)
+{
+    (void)prov;
+    return eni_event_init(ev, g_poll_type, "typed");
+}
+
+static const eni_provider_ops_t typed_provider_ops = {
+    .name = "typed",
+    .poll = typed_poll,
+};
+
+static void test_service_tick_non_intent_event(void)
+{
+    TEST(service_tick_non_intent_event);
+    static const eni_event_type_t types[] = {
+        ENI_EVENT_RAW, ENI_EVENT_FEATURES, ENI_EVENT_CONTROL,
+    };
+    static eni_min_service_t svc;
+    eni_config_t cfg;
+    eni_config_load_defaults(&cfg, ENI_VARIANT_MIN);
+    if (eni_min_service_init(&svc, &cfg, &typed_provider_ops) != ENI_OK ||
+        eni_min_service_start(&svc) != ENI_OK) {
+        FAIL("service did not start"); return;
+    }
+
+    eni_status_t st = ENI_OK;
+    for (size_t i = 0; i < sizeof(types) / sizeof(types[0]) && st == ENI_OK; i++) {
+        g_poll_type = types[i];
+        st = eni_min_service_tick(&svc);
+    }
+    uint64_t processed = svc.events_processed;
+    uint64_t executed  = svc.events_executed;
+    eni_min_service_shutdown(&svc);
+
+    if (st != ENI_OK) {
+        printf("tick returned %s for event type %d ... ", eni_status_str(st), (int)g_poll_type);
+        FAIL("an event without an intent is not an error");
+        return;
+    }
+    if (processed != 3 || executed != 0) { FAIL("wrong counters"); return; }
+    PASS();
+}
+
 /* ── Main ───────────────────────────────────────────────────── */
 
 int main(void)
@@ -169,6 +218,7 @@ int main(void)
     test_mapper_add_and_resolve();
     test_mapper_resolve_unknown();
     test_normalizer_passthrough();
+    test_service_tick_non_intent_event();
 
     printf("\nResults: %d/%d passed\n", tests_passed, tests_run);
     return (tests_passed == tests_run) ? 0 : 1;

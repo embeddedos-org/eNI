@@ -117,6 +117,10 @@ eni_status_t eni_min_service_tick(eni_min_service_t *svc)
         return ENI_OK;
     }
 
+    /* Only intents map to tools. A raw or feature event has done its work
+     * once the signal processor has seen it. */
+    if (norm_ev.type != ENI_EVENT_INTENT) return ENI_OK;
+
     /* Map intent to tool call */
     eni_tool_call_t call;
     st = eni_min_mapper_resolve(&svc->mapper, &norm_ev, &call);
