@@ -9,6 +9,10 @@
 #include "eni_min/filter.h"
 #include "eni_min/mapper.h"
 #include "eni_min/normalizer.h"
+#ifdef ENI_EIPC_ENABLED
+#include "eni/eipc_bridge.h"
+#include "eni_min/service.h"
+#endif
 
 static int tests_run    = 0;
 static int tests_passed = 0;
@@ -156,6 +160,44 @@ static void test_normalizer_passthrough(void)
     PASS();
 }
 
+/* ── EIPC forwarding tests (ENI_EIPC_ENABLED builds) ───────── */
+
+#ifdef ENI_EIPC_ENABLED
+static eni_status_t select_poll(eni_provider_t *prov, eni_event_t *ev)
+{
+    (void)prov;
+    eni_event_init(ev, ENI_EVENT_INTENT, "test");
+    return eni_event_set_intent(ev, "select", 0.95f);
+}
+
+static const eni_provider_ops_t select_provider_ops = { .name = "select", .poll = select_poll };
+
+/* In forward mode the bridge is the only consumer of an intent. */
+static void test_forward_send_failure(void)
+{
+    TEST(forward_send_failure);
+    static eni_min_service_t svc;
+    static eni_eipc_bridge_t bridge;
+    eni_config_t cfg;
+    eni_config_load_defaults(&cfg, ENI_VARIANT_MIN);
+    if (eni_min_service_init(&svc, &cfg, &select_provider_ops) != ENI_OK) { FAIL("init failed"); return; }
+    eni_min_mapper_add(&svc.mapper, "select", "ui.select");
+    eni_eipc_bridge_init(&bridge, ENI_EIPC_MODE_FORWARD); /* never connected */
+    svc.eipc_bridge = &bridge;
+    eni_min_service_start(&svc);
+    eni_status_t st = eni_min_service_tick(&svc);
+    uint64_t executed = svc.events_executed;
+    eni_min_service_shutdown(&svc);
+
+    if (st != ENI_ERR_CONNECT || executed != 0) {
+        printf("tick %s, executed=%llu ... ", eni_status_str(st), (unsigned long long)executed);
+        FAIL("an intent that was not sent counts as executed");
+        return;
+    }
+    PASS();
+}
+#endif
+
 /* ── Main ───────────────────────────────────────────────────── */
 
 int main(void)
@@ -169,6 +211,9 @@ int main(void)
     test_mapper_add_and_resolve();
     test_mapper_resolve_unknown();
     test_normalizer_passthrough();
+#ifdef ENI_EIPC_ENABLED
+    test_forward_send_failure();
+#endif
 
     printf("\nResults: %d/%d passed\n", tests_passed, tests_run);
     return (tests_passed == tests_run) ? 0 : 1;
