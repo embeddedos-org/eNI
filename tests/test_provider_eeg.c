@@ -10,6 +10,9 @@
 #include <assert.h>
 #include <math.h>
 #include "eeg.h"
+#ifdef ENI_HAS_NEURALINK
+#include "neuralink.h"
+#endif
 
 static int passed = 0;
 #define PASS(name) do { printf("[PASS] %s\n", name); passed++; } while(0)
@@ -176,6 +179,38 @@ static void filter_cfg(eni_eeg_config_t *cfg) {
     cfg->notch_freq_hz = 60.0f;
 }
 
+/* start() used to succeed with no device, and every poll then timed out. */
+static void test_provider_start_needs_device(void) {
+    eni_provider_t prov;
+    eni_event_t ev;
+    eni_eeg_config_t cfg = {0};
+    memset(&prov, 0, sizeof(prov));
+    assert(eni_provider_init(&prov, eni_eeg_get_provider(), "eeg", NULL) == ENI_OK);
+    assert(eni_provider_start(&prov) == ENI_ERR_CONNECT);
+    assert(prov.running == false);
+    assert(eni_eeg_init(&cfg) == 0);
+    assert(eni_provider_start(&prov) == ENI_ERR_CONNECT);
+    assert(eni_eeg_connect("sim:EEG-START") == 0);
+    assert(eni_provider_start(&prov) == ENI_OK);
+    assert(eni_provider_poll(&prov, &ev) == ENI_OK);
+    assert(eni_provider_stop(&prov) == ENI_OK);
+    assert(eni_provider_start(&prov) == ENI_OK);
+    eni_provider_shutdown(&prov);
+
+#ifdef ENI_HAS_NEURALINK
+    eni_nl_config_t nl_cfg = {0};
+    memset(&prov, 0, sizeof(prov));
+    assert(eni_provider_init(&prov, eni_neuralink_get_provider(), "neuralink", NULL) == ENI_OK);
+    assert(eni_provider_start(&prov) == ENI_ERR_CONNECT);
+    assert(eni_neuralink_init(&nl_cfg) == 0);
+    assert(eni_neuralink_connect("NL-START") == 0);
+    assert(eni_provider_start(&prov) == ENI_OK);
+    assert(eni_provider_poll(&prov, &ev) == ENI_OK);
+    eni_provider_shutdown(&prov);
+#endif
+    PASS("provider_start_needs_device");
+}
+
 /* Steady-state peak of a unit-amplitude tone on one channel: 2048 samples
  * at 256 Hz, peak measured over the second half (filter settled). */
 static float tone_peak(float freq_hz, int channel) {
@@ -289,6 +324,7 @@ int main(void) {
     test_eeg_montage();
     test_eeg_provider_vtable();
     test_eeg_filter_disabled_passthrough();
+    test_provider_start_needs_device();
     test_eeg_filter_tones();
     test_eeg_filter_per_channel_state();
     test_eeg_filter_reset_on_connect();

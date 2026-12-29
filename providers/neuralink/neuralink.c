@@ -208,7 +208,13 @@ static eni_status_t nl_prov_poll(eni_provider_t *prov, eni_event_t *ev) {
     ev->timestamp.nsec = (uint32_t)((pkt.timestamp_us % 1000000) * 1000);
     return ENI_OK;
 }
-static eni_status_t nl_prov_start(eni_provider_t *prov) { (void)prov; return ENI_OK; }
+/* The device is chosen with eni_neuralink_connect() before the provider starts. */
+static eni_status_t nl_prov_start(eni_provider_t *prov) {
+    (void)prov;
+    if (g_nl.initialized && g_nl.state == ENI_NL_STATE_STREAMING) return ENI_OK;
+    ENI_LOG_ERROR("neuralink", "start failed: no device connected");
+    return ENI_ERR_CONNECT;
+}
 static eni_status_t nl_prov_stop(eni_provider_t *prov) { (void)prov; return ENI_OK; }
 static void nl_prov_shutdown(eni_provider_t *prov) { (void)prov; eni_neuralink_deinit(); }
 static const eni_provider_ops_t g_nl_provider = {
