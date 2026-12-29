@@ -40,14 +40,12 @@ typedef struct {
     uint32_t data_len;
 } __attribute__((packed)) eipc_wire_header_t;
 
-/* Session-internal socket handle */
-static sock_t g_stream_sock = SOCK_INVALID;
-
 eni_stream_status_t eni_stream_init(eni_stream_session_t *session, const eni_stream_config_t *config)
 {
     if (!session || !config) return ENI_STREAM_ERR_INIT;
     memset(session, 0, sizeof(*session));
     session->config = *config;
+    session->sock = (intptr_t)SOCK_INVALID;
 
     if (session->config.buffer_size == 0) session->config.buffer_size = ENI_STREAM_MAX_PACKET_SIZE;
     if (session->config.max_backpressure == 0) session->config.max_backpressure = ENI_STREAM_RING_CAPACITY / 2;
@@ -86,24 +84,24 @@ eni_stream_status_t eni_stream_connect(eni_stream_session_t *session)
         return ENI_STREAM_ERR_CONNECT;
     }
 
-    g_stream_sock = socket(res->ai_family, res->ai_socktype, res->ai_protocol);
-    if (g_stream_sock == SOCK_INVALID) {
+    sock_t sock = socket(res->ai_family, res->ai_socktype, res->ai_protocol);
+    if (sock == SOCK_INVALID) {
         freeaddrinfo(res);
         return ENI_STREAM_ERR_CONNECT;
     }
 
     /* Set TCP_NODELAY for low-latency streaming */
     int flag = 1;
-    setsockopt(g_stream_sock, IPPROTO_TCP, TCP_NODELAY, (const char *)&flag, sizeof(flag));
+    setsockopt(sock, IPPROTO_TCP, TCP_NODELAY, (const char *)&flag, sizeof(flag));
 
-    if (connect(g_stream_sock, res->ai_addr, (int)res->ai_addrlen) != 0) {
-        sock_close(g_stream_sock);
-        g_stream_sock = SOCK_INVALID;
+    if (connect(sock, res->ai_addr, (int)res->ai_addrlen) != 0) {
+        sock_close(sock);
         freeaddrinfo(res);
         return ENI_STREAM_ERR_CONNECT;
     }
     freeaddrinfo(res);
 
+    session->sock = (intptr_t)sock;
     session->connected = 1;
     return ENI_STREAM_OK;
 }
@@ -131,7 +129,8 @@ static eni_stream_status_t delta_compress(const float *samples, uint32_t count, 
 static eni_stream_status_t stream_send_packet(eni_stream_session_t *session,
                                                 const eni_stream_packet_t *pkt)
 {
-    if (g_stream_sock == SOCK_INVALID) {
+    const sock_t sock = (sock_t)session->sock;
+    if (sock == SOCK_INVALID) {
         /* No socket — local buffer mode, just count */
         return ENI_STREAM_OK;
     }
@@ -152,7 +151,7 @@ static eni_stream_status_t stream_send_packet(eni_stream_session_t *session,
     const uint8_t *buf = (const uint8_t *)&hdr;
     size_t total = sizeof(hdr);
     while (sent < total) {
-        int n = send(g_stream_sock, (const char *)(buf + sent), (int)(total - sent), 0);
+        int n = send(sock, (const char *)(buf + sent), (int)(total - sent), 0);
         if (n <= 0) return ENI_STREAM_ERR_SEND;
         sent += (size_t)n;
     }
@@ -160,7 +159,7 @@ static eni_stream_status_t stream_send_packet(eni_stream_session_t *session,
     /* Send data */
     sent = 0;
     while (sent < pkt->data_len) {
-        int n = send(g_stream_sock, (const char *)(pkt->data + sent), (int)(pkt->data_len - sent), 0);
+        int n = send(sock, (const char *)(pkt->data + sent), (int)(pkt->data_len - sent), 0);
         if (n <= 0) return ENI_STREAM_ERR_SEND;
         sent += (size_t)n;
     }
@@ -202,8 +201,8 @@ eni_stream_status_t eni_stream_send(eni_stream_session_t *session, const float *
         /* On send failure, keep packet in ring for retry */
         if (session->config.auto_reconnect) {
             /* Try to reconnect */
-            sock_close(g_stream_sock);
-            g_stream_sock = SOCK_INVALID;
+            sock_close((sock_t)session->sock);
+            session->sock = (intptr_t)SOCK_INVALID;
             session->connected = 0;
             eni_stream_connect(session);
         }
@@ -249,9 +248,9 @@ eni_stream_status_t eni_stream_disconnect(eni_stream_session_t *session)
     if (!session || !session->initialized) return ENI_STREAM_ERR_INIT;
     eni_stream_flush(session);
 
-    if (g_stream_sock != SOCK_INVALID) {
-        sock_close(g_stream_sock);
-        g_stream_sock = SOCK_INVALID;
+    if ((sock_t)session->sock != SOCK_INVALID) {
+        sock_close((sock_t)session->sock);
+        session->sock = (intptr_t)SOCK_INVALID;
     }
 
     session->connected = 0;
