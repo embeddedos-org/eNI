@@ -6,6 +6,7 @@
 #include <string.h>
 #include "eni/common.h"
 #include "eni_fw/stream_bus.h"
+#include "eni_fw/provider_manager.h"
 #include "eni_fw/router.h"
 #include "eni_fw/feedback.h"
 #include <math.h>
@@ -36,6 +37,42 @@ static void test_stream_bus_push_pop(void)
     eni_event_t popped;
     eni_fw_stream_bus_pop(&g_bus, &popped);
     if (popped.type != ENI_EVENT_INTENT) { FAIL("wrong type"); return; }
+    PASS();
+}
+
+/* A provider that has data on every poll. */
+static eni_status_t busy_poll(eni_provider_t *prov, eni_event_t *ev)
+{
+    return eni_event_init(ev, ENI_EVENT_CONTROL, prov->name);
+}
+
+static const eni_provider_ops_t busy_ops = { .name = "busy", .poll = busy_poll };
+
+static void test_provider_manager_poll_any_is_fair(void)
+{
+    TEST(provider_manager_poll_any_is_fair);
+    static eni_fw_provider_manager_t mgr;
+    eni_fw_provider_manager_init(&mgr);
+    eni_fw_provider_manager_add(&mgr, &busy_ops, "a", NULL);
+    eni_fw_provider_manager_add(&mgr, &busy_ops, "b", NULL);
+    eni_fw_provider_manager_add(&mgr, &busy_ops, "c", NULL);
+    eni_fw_provider_manager_start_all(&mgr);
+
+    int served[3] = { 0, 0, 0 };
+    for (int n = 0; n < 9; n++) {
+        eni_event_t ev;
+        int idx = -1;
+        if (eni_fw_provider_manager_poll_any(&mgr, &ev, &idx) != ENI_OK || idx < 0 || idx > 2) {
+            FAIL("poll_any returned no event"); return;
+        }
+        served[idx]++;
+    }
+    eni_fw_provider_manager_shutdown(&mgr);
+    if (served[0] != 3 || served[1] != 3 || served[2] != 3) {
+        printf("events per provider: %d %d %d ", served[0], served[1], served[2]);
+        FAIL("expected 3 from each");
+        return;
+    }
     PASS();
 }
 
@@ -70,6 +107,7 @@ int main(void)
     printf("=== ENI Framework Tests ===\n\n");
     test_stream_bus_empty();
     test_stream_bus_push_pop();
+    test_provider_manager_poll_any_is_fair();
     test_router_classify();
     test_fw_feedback_init_nan_max();
     printf("\n=== Results: %d/%d passed, %d failed ===\n",
