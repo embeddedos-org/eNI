@@ -170,6 +170,7 @@ void eni_fw_service_shutdown(eni_fw_service_t *svc)
     }
     eni_fw_provider_manager_shutdown(&svc->providers);
     eni_fw_connector_manager_shutdown(&svc->connectors);
+    eni_fw_stream_bus_destroy(&svc->stream_bus);
     ENI_LOG_INFO("fw.service", "shutdown complete");
 }
 
