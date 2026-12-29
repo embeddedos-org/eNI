@@ -163,6 +163,19 @@ endif()
 add_test(NAME eni_platform_extended_tests COMMAND eni_test_platform_extended)
 set_tests_properties(eni_platform_extended_tests PROPERTIES LABELS "unit")
 
+# test_lms_in_place: LMS block filtering in place (common/dsp). No library
+# builds common/dsp/src, so compile the source into the test.
+add_executable(eni_test_lms_in_place
+    test_lms_in_place.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/../common/dsp/src/adaptive_filter.c)
+target_include_directories(eni_test_lms_in_place PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/../common/dsp/include)
+if(UNIX AND NOT APPLE)
+    target_link_libraries(eni_test_lms_in_place PRIVATE m)
+endif()
+add_test(NAME eni_lms_in_place_tests COMMAND eni_test_lms_in_place)
+set_tests_properties(eni_lms_in_place_tests PROPERTIES LABELS "unit")
+
 # test_dsp: DSP signal processing
 if(ENI_BUILD_DSP)
     add_executable(eni_test_dsp test_dsp.c)
