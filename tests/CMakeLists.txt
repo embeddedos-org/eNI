@@ -297,6 +297,21 @@ if(ENI_BUILD_STIMULATOR)
     set_tests_properties(eni_stim_safety_extended_tests PROPERTIES LABELS "unit")
 endif()
 
+# test_onnx_weight_index: ONNX loader weight and bias links (common/nn). No library builds
+# common/nn/src, so compile the source into the test.
+if(ENI_BUILD_NN)
+    add_executable(eni_test_onnx_weight_index
+        test_onnx_weight_index.c
+        ${CMAKE_CURRENT_SOURCE_DIR}/../common/nn/src/onnx_loader.c)
+    target_include_directories(eni_test_onnx_weight_index PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/../common/nn/include)
+    if(UNIX AND NOT APPLE)
+        target_link_libraries(eni_test_onnx_weight_index PRIVATE m)
+    endif()
+    add_test(NAME eni_onnx_weight_index_tests COMMAND eni_test_onnx_weight_index)
+    set_tests_properties(eni_onnx_weight_index_tests PROPERTIES LABELS "unit")
+endif()
+
 # Full pipeline integration test
 if(ENI_BUILD_DSP AND ENI_BUILD_DECODER AND ENI_BUILD_STIMULATOR)
     add_executable(eni_test_full_pipeline integration/test_full_pipeline.c)

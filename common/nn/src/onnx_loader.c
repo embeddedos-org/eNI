@@ -218,6 +218,85 @@ static eni_onnx_status_t parse_tensor(pb_reader_t *r,
     return ENI_ONNX_OK;
 }
 
+/* ---- Link layers to their weight and bias tensors ----------------------- */
+
+/** Find the n-th (0-based) length-delimited field of a message. */
+static bool find_bytes(pb_reader_t r, uint32_t want, uint32_t n,
+                       const uint8_t **data, uint32_t *len)
+{
+    while (pb_has_data(&r)) {
+        uint32_t wire;
+        uint32_t field = pb_read_tag(&r, &wire);
+        if (field != want || wire != PB_WIRE_LEN) {
+            pb_skip_field(&r, wire);
+            continue;
+        }
+        if (!pb_read_bytes(&r, data, len)) return false;
+        if (n-- == 0) return true;
+    }
+    return false;
+}
+
+/** Tensor index of a node's n-th input, or UINT32_MAX if that input is
+ *  absent or is not an initializer. Names are compared in the model bytes,
+ *  because the tensor table keeps only their first 63 characters. */
+static uint32_t find_input_tensor(pb_reader_t graph, pb_reader_t node,
+                                  uint32_t n, uint32_t num_tensors)
+{
+    const uint8_t *name, *data, *tname;
+    uint32_t name_len, len, tname_len;
+
+    if (!find_bytes(node, 1, n, &name, &name_len) || name_len == 0) return UINT32_MAX;
+    for (uint32_t t = 0; t < num_tensors; t++) {
+        if (!find_bytes(graph, 5, t, &data, &len)) break;
+        pb_reader_t tensor = {data, 0, len};
+        if (find_bytes(tensor, 8, 0, &tname, &tname_len) &&
+            tname_len == name_len && memcmp(tname, name, name_len) == 0) {
+            return t;
+        }
+    }
+    return UINT32_MAX;
+}
+
+/** Runs after the whole graph is read: ONNX stores nodes before the
+ *  initializers they name. Input positions are those of the ONNX operators. */
+static void link_tensors(pb_reader_t graph, eni_onnx_model_t *model)
+{
+    for (uint32_t i = 0; i < model->num_layers; i++) {
+        eni_onnx_layer_t *layer = &model->layers[i];
+        const uint8_t *data;
+        uint32_t len;
+        if (!find_bytes(graph, 1, i, &data, &len)) return;
+        pb_reader_t node = {data, 0, len};
+        uint32_t nt = model->num_tensors;
+
+        switch (layer->op_type) {
+        case ENI_ONNX_OP_CONV:
+        case ENI_ONNX_OP_GEMM:
+        case ENI_ONNX_OP_BATCHNORM:
+            layer->weight_idx = find_input_tensor(graph, node, 1, nt);
+            layer->bias_idx   = find_input_tensor(graph, node, 2, nt);
+            break;
+        case ENI_ONNX_OP_LSTM: /* X, W, R, B */
+            layer->weight_idx = find_input_tensor(graph, node, 1, nt);
+            layer->bias_idx   = find_input_tensor(graph, node, 3, nt);
+            break;
+        case ENI_ONNX_OP_MATMUL: /* the constant operand may be on either side */
+            layer->weight_idx = find_input_tensor(graph, node, 1, nt);
+            if (layer->weight_idx == UINT32_MAX)
+                layer->weight_idx = find_input_tensor(graph, node, 0, nt);
+            break;
+        case ENI_ONNX_OP_ADD:
+            layer->bias_idx = find_input_tensor(graph, node, 1, nt);
+            if (layer->bias_idx == UINT32_MAX)
+                layer->bias_idx = find_input_tensor(graph, node, 0, nt);
+            break;
+        default:
+            break;
+        }
+    }
+}
+
 /* ---- Parse GraphProto --------------------------------------------------- */
 
 static eni_onnx_status_t parse_graph(pb_reader_t *r, eni_onnx_model_t *model)
@@ -297,8 +376,10 @@ eni_onnx_status_t eni_onnx_load_from_buffer(eni_onnx_model_t *model,
             if (!pb_read_bytes(&r, &sub_data, &sub_len)) break;
 
             pb_reader_t sub = {sub_data, 0, sub_len};
+            const pb_reader_t graph = sub;
             eni_onnx_status_t st = parse_graph(&sub, model);
             if (st != ENI_ONNX_OK) return st;
+            link_tensors(graph, model);
             break;
         }
         case 8: /* opset_import */

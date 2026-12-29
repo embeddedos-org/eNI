@@ -81,7 +81,10 @@ typedef struct {
     eni_onnx_op_t   op_type;
     uint32_t        input_count;
     uint32_t        output_count;
-    uint32_t        weight_idx;     /**< Index into tensor table, or UINT32_MAX. */
+    uint32_t        weight_idx;     /**< Index into tensor table, or UINT32_MAX.
+                                     *   So is bias_idx. BatchNormalization:
+                                     *   scale and B. Add: the constant operand
+                                     *   is the bias. */
     uint32_t        bias_idx;
     /* Conv/Pool attributes */
     uint32_t        kernel_size;
