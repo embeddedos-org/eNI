@@ -417,6 +417,70 @@ static eni_status_t read_back_tals(const char *path, const char *tals, int tal_b
     return eni_edf_read_annotations(rd);
 }
 
+/* Annotations added to a writer must be in the finalized file, and adding
+ * them must not disturb the samples. */
+static void test_edf_write_annotations_roundtrip(void)
+{
+    TEST(edf_write_annotations_roundtrip);
+    const char *path = "eni_test_write_annotations.edf";
+    static const struct { double onset, duration; const char *text; } want[] = {
+        { 0.25, 0.0, "stimulus" }, { 1.5, 0.75, "trial 1" }, { -0.5, 0.0, "baseline" },
+        { 2.125, 0.0, "response" }, { 2.5, 10.0, "rest" },
+    };
+    const int nwant = (int)(sizeof(want) / sizeof(want[0]));
+
+    eni_data_header_t hdr;
+    fill_full_width_header(&hdr);
+    hdr.num_channels = 2;
+    hdr.channels[1] = hdr.channels[0];
+    hdr.channels[1].samples_per_record = 2;
+    static eni_edf_file_t edf;
+    char msg[160] = "";
+
+    assert(eni_edf_create(&edf, path, &hdr) == ENI_OK);
+    for (int r = 0; r < 3; r++) {
+        double s[6];
+        for (int i = 0; i < 6; i++) s[i] = r * 100.0 + i * 10.0;
+        assert(eni_edf_write_record(&edf, s, 6) == ENI_OK);
+    }
+    for (int i = 0; i < nwant; i++)
+        assert(eni_edf_write_annotation(&edf, want[i].onset, want[i].duration, want[i].text) == ENI_OK);
+    assert(eni_edf_finalize(&edf) == ENI_OK);
+
+    assert(eni_edf_open(&edf, path) == ENI_OK);
+    eni_status_t rc = eni_edf_read_annotations(&edf);
+    if (rc != ENI_OK || edf.annotation_count != nwant)
+        snprintf(msg, sizeof(msg), "read %d of %d annotations (status %d)",
+                 edf.annotation_count, nwant, (int)rc);
+    for (int i = 0; !msg[0] && i < nwant; i++) {
+        const eni_edf_annotation_t *a = &edf.annotations[i];
+        if (fabs(a->onset - want[i].onset) > 1e-6 || fabs(a->duration - want[i].duration) > 1e-6 ||
+            strcmp(a->text, want[i].text) != 0)
+            snprintf(msg, sizeof(msg), "annotation %d is %g+%g '%.40s'", i, a->onset, a->duration, a->text);
+    }
+    if (!msg[0] && (edf.header.num_records != 3 || edf.header.num_channels != 3))
+        snprintf(msg, sizeof(msg), "%lld records of %d channels, want 3 of 3",
+                 (long long)edf.header.num_records, edf.header.num_channels);
+    for (int r = 0; !msg[0] && r < 3; r++) {
+        double got[6];
+        if (eni_edf_read_record(&edf, r, got, 6) != ENI_OK) snprintf(msg, sizeof(msg), "record %d unreadable", r);
+        for (int i = 0; !msg[0] && i < 6; i++)
+            if (fabs(got[i] - (r * 100.0 + i * 10.0)) > 0.1)
+                snprintf(msg, sizeof(msg), "record %d sample %d is %g", r, i, got[i]);
+    }
+    eni_edf_close(&edf);
+
+    /* Without a data record there is nowhere to put them: say so. */
+    assert(eni_edf_create(&edf, path, &hdr) == ENI_OK);
+    assert(eni_edf_write_annotation(&edf, 1.0, 0.0, "x") == ENI_OK);
+    if (eni_edf_finalize(&edf) == ENI_OK && !msg[0])
+        snprintf(msg, sizeof(msg), "finalize reported success without writing the annotation");
+    remove(path);
+
+    if (msg[0]) FAIL(msg);
+    else PASS();
+}
+
 /* An annotation whose text does not fit eni_edf_annotation_t::text used to be
  * skipped with no trace at all, and the call still returned ENI_OK. The loss
  * must now be visible: counted in dropped_count and reported as
@@ -985,6 +1049,7 @@ int main(void)
     test_edf_write_read_roundtrip();
     test_edf_header_full_width_fields();
     test_edf_read_annotations_after_timekeeping_tal();
+    test_edf_write_annotations_roundtrip();
     test_edf_read_annotations_reports_oversized_text();
     test_edf_read_annotations_reports_table_full();
     test_edf_read_annotations_complete_read_reports_no_loss();

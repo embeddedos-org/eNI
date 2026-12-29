@@ -315,7 +315,8 @@ eni_status_t eni_edf_create(eni_edf_file_t *edf, const char *path,
     edf->header.format = ENI_FORMAT_EDF;
     edf->writing = true;
 
-    edf->fp = fopen(path, "wb");
+    /* Readable too: finalize() moves the records to make room for annotations */
+    edf->fp = fopen(path, "w+b");
     if (!edf->fp) return ENI_ERR_IO;
 
     int ns = header->num_channels;
@@ -412,9 +413,142 @@ eni_status_t eni_edf_write_annotation(eni_edf_file_t *edf, double onset,
     return ENI_OK;
 }
 
+/* Write val as a TAL number: digits and a dot only, no exponent and no
+ * trailing zeros. buf needs room for the longest double, ENI_TAL_NUMBER. */
+#define ENI_TAL_NUMBER 330
+static void format_tal_number(char *buf, double val, bool sign)
+{
+    snprintf(buf, ENI_TAL_NUMBER, sign ? "%+.6f" : "%.6f", val);
+    size_t n = strlen(buf);
+    while (n > 0 && buf[n - 1] == '0') n--;
+    if (n > 0 && buf[n - 1] == '.') n--;
+    buf[n] = '\0';
+}
+
+/* Format one annotation as a TAL, its closing 0x00 included. Returns its size.
+ * A NULL text gives the time-keeping TAL that starts every record. */
+#define ENI_TAL_MAX (2 * ENI_TAL_NUMBER + 256 + 4)
+static int format_tal(char *tal, double onset, double duration, const char *text)
+{
+    char on[ENI_TAL_NUMBER], dur[ENI_TAL_NUMBER];
+    format_tal_number(on, onset, true);
+    int n;
+    if (duration > 0.0) {
+        format_tal_number(dur, duration, false);
+        n = snprintf(tal, ENI_TAL_MAX, "%s\x15%s\x14", on, dur);
+    } else {
+        n = snprintf(tal, ENI_TAL_MAX, "%s\x14", on);
+    }
+    for (; text && *text; text++) {
+        /* Control characters delimit the fields of a TAL */
+        bool control = (unsigned char)*text < 0x20 &&
+                       *text != '\t' && *text != '\n' && *text != '\r';
+        tal[n++] = control ? ' ' : *text;
+    }
+    tal[n++] = '\x14';
+    tal[n++] = '\0';
+    return n;
+}
+
+/* Fill buf with the TALs of record r, or only measure them when buf is NULL.
+ * Annotations are spread over the records in the order they were added. */
+static int format_record_tals(const eni_edf_file_t *edf, int64_t r, int64_t num_records,
+                              int *next, char *buf)
+{
+    double record_duration = edf->header.record_duration > 0.0 ? edf->header.record_duration : 1.0;
+    char tal[ENI_TAL_MAX];
+    int size = format_tal(tal, (double)r * record_duration, 0.0, NULL);
+    if (buf) memcpy(buf, tal, (size_t)size);
+    while (*next < edf->annotation_count &&
+           *next * num_records / edf->annotation_count == r) {
+        const eni_edf_annotation_t *a = &edf->annotations[(*next)++];
+        int n = format_tal(tal, a->onset, a->duration, a->text);
+        if (buf) memcpy(buf + size, tal, (size_t)n);
+        size += n;
+    }
+    return size;
+}
+
+/* Turn the plain records written so far into an EDF+ file: add an "EDF
+ * Annotations" signal to the header and to every record. The size of that
+ * signal is only known now, so the records move towards the end of the file,
+ * last one first. */
+static eni_status_t append_annotations_signal(eni_edf_file_t *edf)
+{
+    static const int width[] = { 16, 80, 8, 8, 8, 8, 8, 80, 8, 32 };
+    int ns = edf->header.num_channels;
+    if (ns >= ENI_DATA_MAX_CHANNELS) return ENI_ERR_OVERFLOW;
+    if (edf->record_size <= 0 || fseek(edf->fp, 0, SEEK_END) != 0) return ENI_ERR_IO;
+    int64_t num_records = ((int64_t)ftell(edf->fp) - edf->data_offset) / edf->record_size;
+    /* Annotations live inside data records */
+    if (num_records <= 0) return ENI_ERR_RUNTIME;
+
+    int tal_bytes = 0, next = 0;
+    for (int64_t r = 0; r < num_records; r++) {
+        int size = format_record_tals(edf, r, num_records, &next, NULL);
+        if (size > tal_bytes) tal_bytes = size;
+    }
+    tal_bytes += tal_bytes % 2; /* whole 16-bit samples */
+
+    size_t old_header = (size_t)edf->data_offset;
+    size_t old_record = (size_t)edf->record_size;
+    size_t new_record = old_record + (size_t)tal_bytes;
+    char *header = (char *)malloc(old_header);
+    char *record = (char *)malloc(new_record);
+    eni_status_t rc = (header && record) ? ENI_OK : ENI_ERR_NOMEM;
+
+    for (int64_t r = num_records - 1; rc == ENI_OK && r >= 0; r--) {
+        memset(record, 0, new_record);
+        /* The first annotation of record r is the first i with
+         * i * num_records / annotation_count >= r */
+        next = (int)((r * edf->annotation_count + num_records - 1) / num_records);
+        format_record_tals(edf, r, num_records, &next, record + old_record);
+        if (fseek(edf->fp, (long)((int64_t)old_header + r * (int64_t)old_record), SEEK_SET) != 0 ||
+            fread(record, 1, old_record, edf->fp) != old_record ||
+            fseek(edf->fp, (long)((int64_t)old_header + 256 + r * (int64_t)new_record), SEEK_SET) != 0 ||
+            fwrite(record, 1, new_record, edf->fp) != new_record)
+            rc = ENI_ERR_IO;
+    }
+
+    if (rc == ENI_OK && (fseek(edf->fp, 0, SEEK_SET) != 0 ||
+                         fread(header, 1, old_header, edf->fp) != old_header ||
+                         fseek(edf->fp, 184, SEEK_SET) != 0))
+        rc = ENI_ERR_IO;
+    if (rc == ENI_OK) {
+        write_fixed_int(edf->fp, (int)old_header + 256, 8);
+        write_fixed(edf->fp, "EDF+C", 44);
+        fwrite(header + 236, 1, 16, edf->fp); /* record count and duration */
+        write_fixed_int(edf->fp, ns + 1, 4);
+
+        /* The signal header holds each field for all signals in turn, so the
+         * new signal adds one value after each field. */
+        char samples[16];
+        snprintf(samples, sizeof(samples), "%d", tal_bytes / 2);
+        const char *value[] = { "EDF Annotations", "", "", "-1", "1",
+                                "-32768", "32767", "", samples, "" };
+        const char *old = header + 256;
+        for (int f = 0; f < 10; f++) {
+            fwrite(old, 1, (size_t)(ns * width[f]), edf->fp);
+            old += ns * width[f];
+            write_fixed(edf->fp, value[f], width[f]);
+        }
+        if (ferror(edf->fp)) rc = ENI_ERR_IO;
+    }
+    free(header);
+    free(record);
+    return rc;
+}
+
 eni_status_t eni_edf_finalize(eni_edf_file_t *edf)
 {
     if (!edf || !edf->fp || !edf->writing) return ENI_ERR_INVALID;
+
+    eni_status_t rc = ENI_OK;
+    if (edf->annotation_count > 0) {
+        rc = append_annotations_signal(edf);
+        if (rc != ENI_OK)
+            ENI_LOG_ERROR("edf", "finalize: could not write %d annotation(s)", edf->annotation_count);
+    }
 
     /* Update number of records in header */
     fseek(edf->fp, 236, SEEK_SET);
@@ -423,5 +557,5 @@ eni_status_t eni_edf_finalize(eni_edf_file_t *edf)
     fclose(edf->fp);
     edf->fp = NULL;
     edf->writing = false;
-    return ENI_OK;
+    return rc;
 }

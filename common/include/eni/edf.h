@@ -100,8 +100,19 @@ eni_status_t eni_edf_create(eni_edf_file_t *edf, const char *path,
  * fwrite, leaving the file byte-identical and num_records unchanged. */
 eni_status_t eni_edf_write_record(eni_edf_file_t *edf, const double *samples,
                                    int num_samples);
+/* Add an annotation (seconds from the start of the file; duration 0 if it has
+ * none). It is kept in memory until eni_edf_finalize() writes it. */
 eni_status_t eni_edf_write_annotation(eni_edf_file_t *edf, double onset,
                                        double duration, const char *text);
+/* Complete the header and close the file.
+ *
+ * When annotations were added, this also rewrites the file as EDF+ with an
+ * extra "EDF Annotations" signal after the caller's channels, so a reader sees
+ * one channel more. The caller's patient and recording fields are kept as they
+ * are; some EDF+ readers insist on the subfields EDF+ defines for them.
+ * Returns ENI_ERR_RUNTIME when there are annotations but no data record to put
+ * them in, and ENI_ERR_OVERFLOW when all ENI_DATA_MAX_CHANNELS are in use. The
+ * data records are then still complete. */
 eni_status_t eni_edf_finalize(eni_edf_file_t *edf);
 
 /* Utility */
