@@ -66,6 +66,8 @@ eni_status_t eni_fw_provider_manager_poll_any(eni_fw_provider_manager_t *mgr,
 {
     if (!mgr || !ev) return ENI_ERR_INVALID;
 
+    eni_status_t result = ENI_ERR_TIMEOUT;
+
     for (int i = 0; i < mgr->count; i++) {
         if (!mgr->providers[i].running) continue;
 
@@ -74,9 +76,11 @@ eni_status_t eni_fw_provider_manager_poll_any(eni_fw_provider_manager_t *mgr,
             if (provider_index) *provider_index = i;
             return ENI_OK;
         }
+        /* Keep the first failure, so that it is not mistaken for "no data". */
+        if (st != ENI_ERR_TIMEOUT && result == ENI_ERR_TIMEOUT) result = st;
     }
 
-    return ENI_ERR_TIMEOUT;
+    return result;
 }
 
 void eni_fw_provider_manager_shutdown(eni_fw_provider_manager_t *mgr)

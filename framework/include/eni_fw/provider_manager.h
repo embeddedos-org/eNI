@@ -22,6 +22,9 @@ eni_status_t eni_fw_provider_manager_add(eni_fw_provider_manager_t *mgr,
                                           const void *config);
 eni_status_t eni_fw_provider_manager_start_all(eni_fw_provider_manager_t *mgr);
 eni_status_t eni_fw_provider_manager_stop_all(eni_fw_provider_manager_t *mgr);
+/* Returns ENI_OK with an event from the first provider that has one. If none
+ * has, returns the error of the first provider that failed, or
+ * ENI_ERR_TIMEOUT if there was simply no data. */
 eni_status_t eni_fw_provider_manager_poll_any(eni_fw_provider_manager_t *mgr,
                                                eni_event_t *ev, int *provider_index);
 void         eni_fw_provider_manager_shutdown(eni_fw_provider_manager_t *mgr);
