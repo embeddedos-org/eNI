@@ -20,23 +20,37 @@ eni_status_t eni_device_manager_init(eni_device_manager_t *mgr)
     return ENI_OK;
 }
 
+/* Status of the device with this id in the first `count` entries. */
+static eni_device_status_t known_status(const eni_device_info_t *devices,
+                                        uint32_t count, const char *id)
+{
+    for (uint32_t i = 0; i < count; i++) {
+        if (strcmp(devices[i].id, id) == 0) return devices[i].status;
+    }
+    return ENI_DEVICE_DISCONNECTED;
+}
+
 eni_status_t eni_device_manager_scan(eni_device_manager_t *mgr)
 {
     if (!mgr || !mgr->initialized) return ENI_ERR_INVALID;
 
     eni_mutex_lock(&mgr->lock);
 
-    /* Reset existing device list */
+    /* Rebuild the device list. A device that is found again keeps its status:
+     * scanning does not disconnect it. */
+    const uint32_t known_count = mgr->device_count;
     mgr->device_count = 0;
 
     /* Discover simulator device (always available) */
     if (mgr->device_count < ENI_DEVICE_MAX) {
         eni_device_info_t *dev = &mgr->devices[mgr->device_count];
+        const eni_device_status_t status =
+            known_status(mgr->devices, known_count, "sim-0");
         memset(dev, 0, sizeof(*dev));
         strncpy(dev->name, "eNI Simulator", ENI_DEVICE_NAME_MAX - 1);
         strncpy(dev->id, "sim-0", ENI_DEVICE_ID_MAX - 1);
         dev->type          = ENI_DEVICE_SIMULATOR;
-        dev->status        = ENI_DEVICE_DISCONNECTED;
+        dev->status        = status;
         dev->channel_count = 8;
         dev->sample_rate   = 256;
         mgr->device_count++;
