@@ -389,6 +389,9 @@ class Decoder:
         # Fallback: energy-based decoding (no model needed)
         # Use relative alpha power as a simple focus/relax detector
         total_power = sum(features) or 1.0
+        if not np.isfinite(total_power):
+            # A NaN or infinite sample makes every ratio NaN: no evidence
+            return {"intent": "idle", "confidence": 0.0}
         alpha_ratio = features[2] / total_power  # alpha band
         beta_ratio = features[3] / total_power   # beta band
 

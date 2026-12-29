@@ -54,6 +54,13 @@ class TestNNModel(unittest.TestCase):
 
 
 class TestDecoder(unittest.TestCase):
+    def test_non_finite_sample_gives_no_confidence(self):
+        from eni.core import Decoder
+        for bad in (float("nan"), float("inf")):
+            with self.subTest(sample=bad):
+                result = Decoder().decode([bad] + [1.0] * 255)
+                self.assertEqual(result, {"intent": "idle", "confidence": 0.0})
+
     def test_decode_returns_intent(self):
         from eni.core import Decoder
         dec = Decoder()
