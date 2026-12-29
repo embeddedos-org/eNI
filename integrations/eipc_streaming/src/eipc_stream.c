@@ -171,7 +171,13 @@ static eni_stream_status_t stream_send_packet(eni_stream_session_t *session,
 eni_stream_status_t eni_stream_send(eni_stream_session_t *session, const float *samples, uint32_t count, uint64_t timestamp)
 {
     if (!session || !session->initialized || !samples) return ENI_STREAM_ERR_INIT;
-    if (!session->connected) return ENI_STREAM_ERR_CONNECT;
+    if (!session->connected) {
+        /* auto_reconnect: try again if the connection was lost, not if the
+         * caller never connected or has disconnected. */
+        if (!session->link_lost || eni_stream_connect(session) != ENI_STREAM_OK)
+            return ENI_STREAM_ERR_CONNECT;
+        session->link_lost = 0;
+    }
 
     if ((uint32_t)session->ring_count >= session->config.max_backpressure) {
         session->drops++;
@@ -205,7 +211,7 @@ eni_stream_status_t eni_stream_send(eni_stream_session_t *session, const float *
             sock_close(g_stream_sock);
             g_stream_sock = SOCK_INVALID;
             session->connected = 0;
-            eni_stream_connect(session);
+            session->link_lost = (eni_stream_connect(session) != ENI_STREAM_OK);
         }
         return send_st;
     }
@@ -255,6 +261,7 @@ eni_stream_status_t eni_stream_disconnect(eni_stream_session_t *session)
     }
 
     session->connected = 0;
+    session->link_lost = 0;
     return ENI_STREAM_OK;
 }
 

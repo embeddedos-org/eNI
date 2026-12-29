@@ -31,6 +31,8 @@ typedef struct {
     eni_stream_compress_t  compression;
     uint32_t               buffer_size;
     uint32_t               max_backpressure;
+    /* Reconnect when a send fails. If the server is not back yet, that and each
+     * later eni_stream_send() returns an error and the next one tries again. */
     int                    auto_reconnect;
 } eni_stream_config_t;
 
@@ -54,6 +56,7 @@ typedef struct {
     uint32_t             drops;
     int                  connected;
     int                  initialized;
+    int                  link_lost;  /* auto_reconnect has not succeeded yet */
 } eni_stream_session_t;
 
 eni_stream_status_t eni_stream_init(eni_stream_session_t *session, const eni_stream_config_t *config);
