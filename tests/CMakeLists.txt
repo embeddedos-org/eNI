@@ -219,6 +219,21 @@ if(ENI_PROVIDER_STIMULATOR_SIM AND ENI_BUILD_STIMULATOR)
     set_tests_properties(eni_stimulator_tests PROPERTIES LABELS "unit")
 endif()
 
+# test_onnx_packed_dims: ONNX loader packed dimensions (common/nn). No library builds
+# common/nn/src, so compile the source into the test.
+if(ENI_BUILD_NN)
+    add_executable(eni_test_onnx_packed_dims
+        test_onnx_packed_dims.c
+        ${CMAKE_CURRENT_SOURCE_DIR}/../common/nn/src/onnx_loader.c)
+    target_include_directories(eni_test_onnx_packed_dims PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/../common/nn/include)
+    if(UNIX AND NOT APPLE)
+        target_link_libraries(eni_test_onnx_packed_dims PRIVATE m)
+    endif()
+    add_test(NAME eni_onnx_packed_dims_tests COMMAND eni_test_onnx_packed_dims)
+    set_tests_properties(eni_onnx_packed_dims_tests PROPERTIES LABELS "unit")
+endif()
+
 # test_stim_safety: Stimulation safety system
 if(ENI_BUILD_STIMULATOR)
     add_executable(eni_test_stim_safety test_stim_safety.c)

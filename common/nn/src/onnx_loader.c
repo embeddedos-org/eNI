@@ -185,6 +185,14 @@ static eni_onnx_status_t parse_tensor(pb_reader_t *r,
         case 1: /* dims (repeated int64) */
             if (wire == PB_WIRE_VARINT && tensor->num_dims < ENI_ONNX_MAX_DIMS) {
                 tensor->dims[tensor->num_dims++] = (uint32_t)pb_read_varint(r);
+            } else if (wire == PB_WIRE_LEN) { /* packed: all values in one field */
+                const uint8_t *data;
+                uint32_t len;
+                if (!pb_read_bytes(r, &data, &len)) break;
+                pb_reader_t dims = {data, 0, len};
+                while (pb_has_data(&dims) && tensor->num_dims < ENI_ONNX_MAX_DIMS) {
+                    tensor->dims[tensor->num_dims++] = (uint32_t)pb_read_varint(&dims);
+                }
             } else {
                 pb_skip_field(r, wire);
             }
