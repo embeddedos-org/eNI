@@ -29,7 +29,11 @@ int eni_sim_step(eni_sim_env_t *env)
     if (!env) return -1;
     if (!env->initialised) return -3;
 
-    env->tick += env->tick_step;
+    /* Derive the clock from the step count rather than summing tick_step,
+     * which is truncated to whole microseconds (3906 for 3906.25 at 256 Hz)
+     * and would drift by the lost fraction on every step. */
+    env->step_count++;
+    env->tick = env->step_count * 1000000ULL / (uint64_t)env->sample_rate_hz;
 
     /* Generate EEG samples if attached */
     if (env->eeg_gen && env->eeg_gen->initialised) {
@@ -75,6 +79,7 @@ int eni_sim_reset(eni_sim_env_t *env)
     if (!env->initialised) return -3;
 
     env->tick    = 0;
+    env->step_count = 0;
     env->running = false;
 
     if (env->eeg_gen) eni_sim_eeg_reset(env->eeg_gen);

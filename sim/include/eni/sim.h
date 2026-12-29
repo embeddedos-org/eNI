@@ -115,6 +115,7 @@ typedef struct {
     eni_sim_clock_mode_t clock_mode;
     uint64_t             tick;              /**< Current sim tick (µs). */
     uint64_t             tick_step;         /**< Microseconds per step. */
+    uint64_t             step_count;        /**< Steps since init or reset. */
     uint32_t             sample_rate_hz;
 
     eni_sim_eeg_gen_t   *eeg_gen;          /**< Optional EEG generator. */
