@@ -162,12 +162,42 @@ static void test_invalid_band_refused(void)
     PASS("invalid_band_refused");
 }
 
+/* A filter that cannot be built from its configuration is refused instead of
+ * turning the signal into NaN or silence. */
+static void test_invalid_single_frequency_refused(void)
+{
+    static const struct {
+        const char *what;
+        eni_fw_filter_config_t cfg;
+        eni_status_t want;
+    } cases[] = {
+        { "low-pass without high_hz",  { ENI_FW_FILTER_LOWPASS,  40.0f, 0.0f, 2 },   ENI_ERR_INVALID },
+        { "low-pass with NaN high_hz", { ENI_FW_FILTER_LOWPASS,  0.0f, NAN, 2 },     ENI_ERR_INVALID },
+        { "high-pass without low_hz",  { ENI_FW_FILTER_HIGHPASS, 0.0f, 40.0f, 2 },   ENI_ERR_INVALID },
+        { "notch without low_hz",      { ENI_FW_FILTER_NOTCH,    0.0f, 50.0f, 2 },   ENI_ERR_INVALID },
+        { "notch above Nyquist",       { ENI_FW_FILTER_NOTCH,    200.0f, 0.0f, 2 },  ENI_ERR_INVALID },
+        { "custom filter",             { ENI_FW_FILTER_CUSTOM,   1.0f, 40.0f, 2 },   ENI_ERR_UNSUPPORTED },
+        { "low-pass at 40 Hz",         { ENI_FW_FILTER_LOWPASS,  0.0f, 40.0f, 1 },   ENI_OK },
+        { "high-pass at 1 Hz",         { ENI_FW_FILTER_HIGHPASS, 1.0f, 0.0f, 1 },    ENI_OK },
+    };
+    eni_fw_signal_processor_shutdown(&sp);
+    CHECK(eni_fw_signal_processor_init(&sp, 1, 512, 250, 1e9f) == ENI_OK, "init failed");
+    for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); i++) {
+        eni_status_t rc = eni_fw_signal_processor_add_filter(&sp, &cases[i].cfg);
+        CHECK(rc == cases[i].want, "%s: got %s, want %s", cases[i].what,
+              eni_status_str(rc), eni_status_str(cases[i].want));
+    }
+    CHECK(sp.filter_count == 2, "%d filters added, want 2", sp.filter_count);
+    PASS("invalid_single_frequency_refused");
+}
+
 int main(void)
 {
     printf("=== framework band-pass tests ===\n");
     test_edges_are_minus_3db();
     test_sines_through_process();
     test_invalid_band_refused();
+    test_invalid_single_frequency_refused();
     printf("=== %d passed, %d failed ===\n", passed, failed);
     return failed ? 1 : 0;
 }
