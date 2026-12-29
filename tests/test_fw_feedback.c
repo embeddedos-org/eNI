@@ -150,6 +150,29 @@ static void test_feedback_evaluate_match(void)
     PASS();
 }
 
+/* ── Test: the feedback event has the header of any other event ── */
+static void test_feedback_event_header(void)
+{
+    TEST(feedback_event_header);
+    eni_feedback_controller_t ctrl;
+    eni_feedback_controller_init(&ctrl, &g_mock_stim, 1.0f, 500);
+    eni_stim_params_t response = { .type = ENI_STIM_HAPTIC, .amplitude = 0.5f, .duration_ms = 200 };
+    eni_feedback_controller_add_rule(&ctrl, "focus", 0.7f, &response);
+
+    eni_event_t intent_ev, feedback_ev;
+    eni_event_init(&intent_ev, ENI_EVENT_INTENT, "test");
+    eni_event_set_intent(&intent_ev, "focus", 0.9f);
+    eni_status_t rc = eni_feedback_controller_evaluate(&ctrl, &intent_ev, &feedback_ev, 5000);
+    eni_feedback_controller_shutdown(&ctrl);
+
+    if (rc != ENI_OK) { FAIL("evaluate failed"); return; }
+    if (feedback_ev.id == 0 || feedback_ev.id == intent_ev.id) { FAIL("event has no id of its own"); return; }
+    if (feedback_ev.version != intent_ev.version) { FAIL("event has no version"); return; }
+    if (feedback_ev.timestamp.sec < intent_ev.timestamp.sec) { FAIL("event has no timestamp"); return; }
+    if (strcmp(feedback_ev.source, "feedback_ctrl") != 0) { FAIL("wrong source"); return; }
+    PASS();
+}
+
 /* ── Test: evaluate no match ── */
 static void test_feedback_evaluate_no_match(void)
 {
@@ -309,6 +332,7 @@ int main(void)
     test_feedback_add_rule();
     test_feedback_add_rule_invalid();
     test_feedback_evaluate_match();
+    test_feedback_event_header();
     test_feedback_evaluate_no_match();
     test_feedback_evaluate_low_confidence();
     test_feedback_evaluate_disabled();
