@@ -22,6 +22,8 @@ typedef struct {
                                        * every channel */
 } eni_bdf_file_t;
 
+/* A file that was never finalized has an unknown (-1) record count; open()
+ * then sets num_records to the whole records the file holds. */
 eni_status_t eni_bdf_open(eni_bdf_file_t *bdf, const char *path);
 eni_status_t eni_bdf_read_record(eni_bdf_file_t *bdf, int64_t record_idx,
                                   double *samples, int max_samples);
