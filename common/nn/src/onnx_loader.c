@@ -63,6 +63,8 @@ static void pb_skip_field(pb_reader_t *r, uint32_t wire_type)
         break;
     case PB_WIRE_LEN: {
         uint32_t len = (uint32_t)pb_read_varint(r);
+        /* Stop at the end: pos + len can wrap in uint32_t and rewind. */
+        if (len > r->end - r->pos) len = r->end - r->pos;
         r->pos += len;
         break;
     }
