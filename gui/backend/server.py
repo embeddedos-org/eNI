@@ -13,6 +13,9 @@ try:
 except ImportError:
     HAS_FASTAPI = False
 
+    class WebSocketDisconnect(Exception):
+        """Stand-in so the streaming loop can be imported without FastAPI."""
+
 
 class ENIBridge:
     """Bridge between eNI C library and WebSocket clients."""
@@ -60,6 +63,23 @@ class ENIBridge:
         }
 
 
+async def stream_samples(websocket, bridge, fps=30):
+    """Send samples from ``bridge`` to one client until it disconnects.
+
+    Each connection gets its own loop condition. The loop used to run while
+    a ``running`` flag on the bridge shared by every client was set, and a
+    client disconnecting cleared that flag, so one client leaving stopped
+    the stream of every other connected client.
+    """
+    await websocket.accept()
+    try:
+        while True:
+            await websocket.send_json(bridge.generate_sample())
+            await asyncio.sleep(1.0 / fps)
+    except WebSocketDisconnect:
+        pass
+
+
 def create_app():
     if not HAS_FASTAPI:
         print("FastAPI not installed. Install with: pip install fastapi uvicorn")
@@ -67,18 +87,21 @@ def create_app():
 
     app = FastAPI(title="eNI GUI Backend", version="0.2.0")
     bridge = ENIBridge()
+    active = {"clients": 0}
 
     @app.websocket("/ws")
     async def websocket_endpoint(websocket: WebSocket):
-        await websocket.accept()
+        # A bridge per connection: sharing one would also share its sample
+        # clock, so concurrent clients would each see every other sample.
+        client_bridge = ENIBridge(bridge.provider_type, bridge.sample_rate,
+                                  bridge.channels)
+        active["clients"] += 1
         bridge.running = True
         try:
-            while bridge.running:
-                data = bridge.generate_sample()
-                await websocket.send_json(data)
-                await asyncio.sleep(1.0 / 30)  # 30 fps
-        except WebSocketDisconnect:
-            bridge.running = False
+            await stream_samples(websocket, client_bridge)
+        finally:
+            active["clients"] -= 1
+            bridge.running = active["clients"] > 0
 
     @app.get("/api/status")
     async def status():
