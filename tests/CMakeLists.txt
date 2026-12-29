@@ -250,6 +250,20 @@ if(UNIX AND NOT APPLE)
     target_link_libraries(eni_test_mocks PRIVATE m)
 endif()
 
+# test_fusion_normalize: z-score of constant and very small features
+# (common/dsp). No library builds common/dsp/src, so compile the source into
+# the test.
+add_executable(eni_test_fusion_normalize
+    test_fusion_normalize.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/../common/dsp/src/feature_fusion.c)
+target_include_directories(eni_test_fusion_normalize PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/../common/dsp/include)
+if(UNIX AND NOT APPLE)
+    target_link_libraries(eni_test_fusion_normalize PRIVATE m)
+endif()
+add_test(NAME eni_fusion_normalize_tests COMMAND eni_test_fusion_normalize)
+set_tests_properties(eni_fusion_normalize_tests PROPERTIES LABELS "unit")
+
 # Extended DSP tests
 if(ENI_BUILD_DSP)
     add_executable(eni_test_dsp_extended test_dsp_extended.c)
