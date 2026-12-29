@@ -52,6 +52,7 @@ static void test_router_classify(void)
     PASS();
 }
 
+#ifdef ENI_HAS_STIMULATOR
 static void test_fw_feedback_init_nan_max(void)
 {
     TEST(fw_feedback_init_nan_max);
@@ -64,6 +65,7 @@ static void test_fw_feedback_init_nan_max(void)
     eni_fw_feedback_shutdown(&fb);
     PASS();
 }
+#endif
 
 int main(void)
 {
@@ -71,7 +73,9 @@ int main(void)
     test_stream_bus_empty();
     test_stream_bus_push_pop();
     test_router_classify();
+#ifdef ENI_HAS_STIMULATOR
     test_fw_feedback_init_nan_max();
+#endif
     printf("\n=== Results: %d/%d passed, %d failed ===\n",
            tests_passed, tests_run, tests_failed);
     return tests_failed > 0 ? 1 : 0;
