@@ -7,15 +7,15 @@
 
 <!-- Check all that apply -->
 
-- [ ] eat — New feature
-- [ ] ix — Bug fix
-- [ ] docs — Documentation only
-- [ ] style — Formatting, no code change
-- [ ] efactor — Code restructuring without behavior change
-- [ ] 	est — Add or fix tests
-- [ ] uild — Build system or dependency changes
-- [ ] ci — CI/CD pipeline changes
-- [ ] perf — Performance improvement
+- [ ] `feat` — New feature
+- [ ] `fix` — Bug fix
+- [ ] `docs` — Documentation only
+- [ ] `style` — Formatting, no code change
+- [ ] `refactor` — Code restructuring without behavior change
+- [ ] `test` — Add or fix tests
+- [ ] `build` — Build system or dependency changes
+- [ ] `ci` — CI/CD pipeline changes
+- [ ] `perf` — Performance improvement
 
 ## Changes
 
@@ -28,18 +28,18 @@
 
 <!-- How was this tested? Which test suites were run? -->
 
-- [ ] Unit tests pass (ctest --test-dir build --output-on-failure)
+- [ ] Unit tests pass (`ctest --test-dir build --output-on-failure`)
 - [ ] Integration tests pass
 - [ ] Manual testing performed
 - [ ] New tests added for new functionality
 
 ## Pre-Submission Checklist
 
-- [ ] Code compiles without warnings (-Wall -Wextra -Werror for C)
+- [ ] Code compiles without warnings (`-Wall -Wextra -Werror` for C)
 - [ ] All existing tests pass
 - [ ] New tests added for new functionality
 - [ ] Documentation updated if API changed
-- [ ] Commit messages follow <type>(<scope>): <description> convention
+- [ ] Commit messages follow `<type>(<scope>): <description>` convention
 - [ ] Branch is rebased on latest master
 
 ## Related Issues
