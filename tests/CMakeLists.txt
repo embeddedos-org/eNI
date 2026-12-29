@@ -480,6 +480,10 @@ if(ENI_BUILD_CLI)
     eni_add_cli_test(eni_cli_run_fw_metrics_count_executions
         ARGS "run-fw" EXPECT_EXIT zero
         POSITIVE "\\[metrics\\] ingested=[0-9]+ routed=[0-9]+ executed=([0-9]+)")
+    eni_add_cli_test(eni_cli_run_fw_metrics_count_routed
+        ARGS "run-fw" EXPECT_EXIT zero
+        REQUIRE "ingested=10 routed=10 "
+        POSITIVE "\\[metrics\\] ingested=[0-9]+ routed=([0-9]+)")
     eni_add_cli_test(eni_cli_run_min_executes_tools
         ARGS "run-min" EXPECT_EXIT zero
         REQUIRE "\\[effector\\] final cursor=\\([0-9]+,[0-9]+\\)"

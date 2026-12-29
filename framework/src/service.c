@@ -110,6 +110,7 @@ eni_status_t eni_fw_service_tick(eni_fw_service_t *svc)
         if (st == ENI_OK) {
             /* Route and classify */
             eni_route_priority_t pri = eni_fw_router_classify(&svc->router, &bus_ev);
+            eni_fw_observability_record_routed(&svc->observability);
             eni_status_t action_st = ENI_OK;
 
             /* Dispatch intent events through orchestrator */
