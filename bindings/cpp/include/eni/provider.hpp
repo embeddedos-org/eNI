@@ -23,7 +23,7 @@ class Provider {
 public:
     Provider(const eni_provider_ops_t& ops, std::string_view name,
              const void* config = nullptr) {
-        check(eni_provider_init(&prov_, &ops, name.data(), config), "Provider::init");
+        check(eni_provider_init(&prov_, &ops, std::string(name).c_str(), config), "Provider::init");
     }
 
     ~Provider() {
@@ -77,7 +77,7 @@ public:
     [[nodiscard]] const eni_provider_t& raw() const noexcept { return prov_; }
 
 private:
-    eni_provider_t prov_;
+    eni_provider_t prov_{};
 };
 
 class ProviderGuard {
