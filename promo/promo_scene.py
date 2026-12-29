@@ -42,7 +42,7 @@ class ProductPromo(Scene):
         self.play(Write(title), run_time=0.8)
         self.play(Create(underline), FadeIn(tagline, shift=UP*0.2), run_time=0.6)
         self.play(LaggedStart(*[FadeIn(b, scale=0.8) for b in badges], lag_ratio=0.1), run_time=0.6)
-        self.wait(DUR["intro"] - 2.0)
+        self.wait(DUR["intro"] - 2.4)
         self.play(FadeOut(VGroup(title, underline, tagline, badges)), run_time=0.4)
 
         # ═══ FEATURES ═══
@@ -164,4 +164,4 @@ class ProductPromo(Scene):
         self.play(Write(cta_name), Create(cta_line), run_time=0.7)
         self.play(FadeIn(cta_url, shift=UP*0.2), run_time=0.4)
         self.play(FadeIn(cta_badge), FadeIn(star), run_time=0.4)
-        self.wait(DUR["cta"] - 1.9)
+        self.wait(DUR["cta"] - 1.5)
