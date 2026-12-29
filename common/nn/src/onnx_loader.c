@@ -220,7 +220,8 @@ static eni_onnx_status_t parse_tensor(pb_reader_t *r,
 
 /* ---- Parse GraphProto --------------------------------------------------- */
 
-static eni_onnx_status_t parse_graph(pb_reader_t *r, eni_onnx_model_t *model)
+static eni_onnx_status_t parse_graph(pb_reader_t *r, eni_onnx_model_t *model,
+                                     uint32_t max_layers)
 {
     while (pb_has_data(r)) {
         uint32_t wire;
@@ -232,7 +233,7 @@ static eni_onnx_status_t parse_graph(pb_reader_t *r, eni_onnx_model_t *model)
             uint32_t sub_len;
             if (!pb_read_bytes(r, &sub_data, &sub_len)) break;
 
-            if (model->num_layers >= ENI_ONNX_MAX_LAYERS) {
+            if (model->num_layers >= max_layers) {
                 return ENI_ONNX_ERR_LAYER_COUNT;
             }
             pb_reader_t sub = {sub_data, 0, sub_len};
@@ -278,6 +279,10 @@ eni_onnx_status_t eni_onnx_load_from_buffer(eni_onnx_model_t *model,
     uint32_t max_size = config ? config->max_model_size : ENI_ONNX_MAX_MODEL_SIZE;
     if (size > max_size) return ENI_ONNX_ERR_SIZE;
 
+    /* The caller's limit, never above what the layer table holds. */
+    uint32_t max_layers = config ? config->max_layers : ENI_ONNX_MAX_LAYERS;
+    if (max_layers > ENI_ONNX_MAX_LAYERS) max_layers = ENI_ONNX_MAX_LAYERS;
+
     memset(model, 0, sizeof(*model));
 
     pb_reader_t r = {buffer, 0, size};
@@ -297,7 +302,7 @@ eni_onnx_status_t eni_onnx_load_from_buffer(eni_onnx_model_t *model,
             if (!pb_read_bytes(&r, &sub_data, &sub_len)) break;
 
             pb_reader_t sub = {sub_data, 0, sub_len};
-            eni_onnx_status_t st = parse_graph(&sub, model);
+            eni_onnx_status_t st = parse_graph(&sub, model, max_layers);
             if (st != ENI_ONNX_OK) return st;
             break;
         }
