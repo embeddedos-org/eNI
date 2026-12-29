@@ -87,7 +87,11 @@ eni_status_t eni_edf_read_record(eni_edf_file_t *edf, int64_t record_idx,
 eni_status_t eni_edf_read_annotations(eni_edf_file_t *edf);
 void         eni_edf_close(eni_edf_file_t *edf);
 
-/* Writing */
+/* Writing.
+ *
+ * create() returns ENI_ERR_INVALID, and creates no file, unless every channel
+ * has physical_min != physical_max, digital_min < digital_max within 16 bits,
+ * and samples_per_record > 0. eni_data_header_init() sets none of them. */
 eni_status_t eni_edf_create(eni_edf_file_t *edf, const char *path,
                              const eni_data_header_t *header);
 /* Append exactly one data record.

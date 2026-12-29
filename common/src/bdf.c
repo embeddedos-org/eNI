@@ -154,10 +154,28 @@ void eni_bdf_close(eni_bdf_file_t *bdf)
     if (bdf && bdf->fp) { fclose(bdf->fp); bdf->fp = NULL; }
 }
 
+/* Can this channel's samples be stored? An empty physical or digital range
+ * (what eni_data_header_init() leaves) has no scale factor: every sample would
+ * be written as the same number, or read back as NaN. */
+static bool bdf_channel_is_valid(const eni_channel_info_t *ch)
+{
+    return ch->physical_min != ch->physical_max &&
+           ch->digital_min < ch->digital_max &&
+           ch->digital_min >= -8388608 && ch->digital_max <= 8388607 && /* 24-bit */
+           ch->samples_per_record > 0;
+}
+
 eni_status_t eni_bdf_create(eni_bdf_file_t *bdf, const char *path,
                              const eni_data_header_t *header)
 {
     if (!bdf || !path || !header) return ENI_ERR_INVALID;
+    for (int i = 0; i < header->num_channels && i < ENI_DATA_MAX_CHANNELS; i++) {
+        if (!bdf_channel_is_valid(&header->channels[i])) {
+            ENI_LOG_ERROR("bdf", "create: channel %d has no usable range or samples_per_record", i);
+            return ENI_ERR_INVALID;
+        }
+    }
+
     memset(bdf, 0, sizeof(*bdf));
     bdf->header = *header;
     bdf->header.format = ENI_FORMAT_BDF;
