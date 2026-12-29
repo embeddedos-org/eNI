@@ -59,6 +59,10 @@ typedef struct {
 eni_stream_status_t eni_stream_init(eni_stream_session_t *session, const eni_stream_config_t *config);
 eni_stream_status_t eni_stream_connect(eni_stream_session_t *session);
 eni_stream_status_t eni_stream_send(eni_stream_session_t *session, const float *samples, uint32_t count, uint64_t timestamp);
+/* Send the packets that earlier failed sends left queued. When that fails, the
+ * remaining ones are discarded, added to the drop count, and the error is
+ * returned. eni_stream_disconnect() flushes too: it always disconnects, so
+ * check the drop count for packets it could not send. */
 eni_stream_status_t eni_stream_flush(eni_stream_session_t *session);
 eni_stream_status_t eni_stream_disconnect(eni_stream_session_t *session);
 void                eni_stream_get_stats(const eni_stream_session_t *session, uint64_t *bytes, uint32_t *packets, uint32_t *drops);
