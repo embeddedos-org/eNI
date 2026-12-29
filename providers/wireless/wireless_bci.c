@@ -14,6 +14,9 @@
 #include <sys/socket.h>
 #include <sys/ioctl.h>
 #include <errno.h>
+#include <limits.h>
+#include <poll.h>
+#include <time.h>
 
 /* BlueZ HCI headers */
 #include <bluetooth/bluetooth.h>
@@ -23,6 +26,15 @@
 #endif /* __linux__ */
 
 /* ---- helpers ------------------------------------------------------------ */
+
+#ifdef __linux__
+static uint64_t monotonic_ms(void)
+{
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (uint64_t)ts.tv_sec * 1000 + (uint64_t)ts.tv_nsec / 1000000;
+}
+#endif /* __linux__ */
 
 static inline uint32_t ring_next(uint32_t idx, uint32_t size)
 {
@@ -196,8 +208,7 @@ int eni_wbci_connect(eni_wbci_t *bci)
     memcpy(&target_addr, bci->config.device_addr, 6);
 
     bool found = false;
-    uint32_t timeout_ms = bci->config.connect_timeout_ms;
-    uint32_t elapsed = 0;
+    uint64_t deadline = monotonic_ms() + bci->config.connect_timeout_ms;
 
     struct hci_filter old_filt, new_filt;
     socklen_t filt_len = sizeof(old_filt);
@@ -208,12 +219,20 @@ int eni_wbci_connect(eni_wbci_t *bci)
     hci_filter_set_event(EVT_LE_META_EVENT, &new_filt);
     setsockopt(hci_sock, SOL_HCI, HCI_FILTER, &new_filt, sizeof(new_filt));
 
-    while (!found && elapsed < timeout_ms) {
+    while (!found) {
+        uint64_t now = monotonic_ms();
+        if (now >= deadline) break;
+
+        /* read() blocks until some device advertises, so wait with poll() */
+        struct pollfd pfd = { .fd = hci_sock, .events = POLLIN };
+        uint64_t left = deadline - now;
+        int ready = poll(&pfd, 1, left > INT_MAX ? INT_MAX : (int)left);
+        if (ready == 0) continue; /* the deadline check ends the loop */
+
         uint8_t buf[HCI_MAX_EVENT_SIZE];
-        ssize_t n = read(hci_sock, buf, sizeof(buf));
+        ssize_t n = ready > 0 ? read(hci_sock, buf, sizeof(buf)) : -1;
         if (n <= 0) {
             usleep(10000); /* 10ms */
-            elapsed += 10;
             continue;
         }
 
