@@ -1,13 +1,33 @@
-# Nightly Deep Analysis for eNI
-# Runs comprehensive memory and security checks on a schedule
-name: Nightly Analysis
+name: Scheduled
 
+# Every job whose only triggers are schedule / workflow_dispatch: the nightly
+# analysis, the daily simulation and EoSim sanity runs, and the weekly build.
+# Each job runs on the cron of the workflow it came from; a manual run can pick
+# one group with the `only` input.
+#
+# governance/workflows.json in embeddedos-org/.github limits this repository to
+# a fixed set of workflow files; add a job to an existing file instead of
+# adding a file.
 on:
   schedule:
-    # Run every night at 2 AM UTC
+    # nightly.yml, Nightly Deep Analysis for eNI: comprehensive memory and
+    # security checks. Run every night at 2 AM UTC.
     - cron: '0 2 * * *'
+    # simulation-test.yml and simulation.yml
+    - cron: '0 3 * * *'
+    # eosim-sanity.yml
+    - cron: '0 4 * * *'
+    # weekly.yml
+    - cron: '0 6 * * 1'
   workflow_dispatch:
     inputs:
+      only:
+        description: 'Run only this group of jobs (named after the workflow file it came from)'
+        required: false
+        default: all
+        type: choice
+        options: [all, nightly, simulation-test, simulation, eosim-sanity, weekly]
+      # From nightly.yml (no job reads it).
       full_analysis:
         description: 'Run full analysis (slower)'
         required: false
@@ -18,14 +38,73 @@ permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  # One group per original workflow, as before: each source workflow had
+  # `${{ github.workflow }}-${{ github.ref }}` with cancel-in-progress false.
+  # simulation-test.yml and simulation.yml were both named "Simulation Test"
+  # and so shared a group (one run waited for the other); their jobs now run
+  # in the same run, in that one group.
+  group: >-
+    scheduled-${{
+    (github.event.schedule == '0 2 * * *' || inputs.only == 'nightly') && 'nightly'
+    || (github.event.schedule == '0 3 * * *' || inputs.only == 'simulation-test' || inputs.only == 'simulation') && 'simulation'
+    || (github.event.schedule == '0 4 * * *' || inputs.only == 'eosim-sanity') && 'eosim-sanity'
+    || (github.event.schedule == '0 6 * * 1' || inputs.only == 'weekly') && 'weekly'
+    || 'all' }}-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
+  # Was eosim-sanity.yml.
+  eosim-validation:
+    if: github.event.schedule == '0 4 * * *' || (github.event_name == 'workflow_dispatch' && (inputs.only == 'all' || inputs.only == 'eosim-sanity'))
+    strategy:
+      matrix:
+        # macos-latest, not macos-13: no runner is ever assigned to macos-13,
+        # so those three legs sat queued for the full 24-hour limit and were
+        # then auto-cancelled, six nights running. `cancelled` is not
+        # `failure`, so the workflow never reported a verdict either way.
+        # The cross-platform job below (was simulation-test.yml) already uses
+        # macos-latest and its macOS leg completes in about 15 seconds.
+        os: [ubuntu-22.04, windows-2022, macos-latest]
+        python: ['3.10', '3.11', '3.12']
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+
+      - name: Install EoSim from source (pinned)
+        env:
+          # v0.1.0 has never existed. embeddedos-org/EoSim tags v0.2.0-book and
+          # v1.0.0 through v3.0.1; v1.5.0 is the release marked Latest.
+          EOSIM_VERSION: "1.5.0"
+        shell: bash
+        run: |
+          set -e
+          # runner.temp, not /tmp: this matrix includes windows-2022, where the
+          # step runs under Git Bash but pip is a native Windows interpreter and
+          # cannot resolve a "/tmp/..." path.
+          git clone --depth 1 --branch v${EOSIM_VERSION} https://github.com/embeddedos-org/EoSim.git "${{ runner.temp }}/eosim"
+          pip install -e "${{ runner.temp }}/eosim"
+
+      - name: Validate EoSim installation
+        shell: bash
+        run: |
+          set -e
+          OUT=$(eosim --version 2>&1)
+          echo "eosim --version: $OUT"
+          if ! echo "$OUT" | grep -Eq '[0-9]+\.[0-9]+\.[0-9]+'; then
+            echo "::error::eosim --version did not return a semantic version"
+            exit 1
+          fi
+
   # ==============================================================================
   # AddressSanitizer + UndefinedBehaviorSanitizer
   # ==============================================================================
+  # Was nightly.yml.
   sanitizers:
+    if: github.event.schedule == '0 2 * * *' || (github.event_name == 'workflow_dispatch' && (inputs.only == 'all' || inputs.only == 'nightly'))
     name: Sanitizers (ASan + UBSan)
     runs-on: ubuntu-latest
 
@@ -56,7 +135,9 @@ jobs:
   # ==============================================================================
   # Deep Memory Analysis with Valgrind
   # ==============================================================================
+  # Was nightly.yml.
   deep-memcheck:
+    if: github.event.schedule == '0 2 * * *' || (github.event_name == 'workflow_dispatch' && (inputs.only == 'all' || inputs.only == 'nightly'))
     name: Deep Memory Analysis
     runs-on: ubuntu-latest
 
@@ -131,7 +212,9 @@ jobs:
   # ==============================================================================
   # Thread Safety Analysis (Helgrind)
   # ==============================================================================
+  # Was nightly.yml.
   helgrind:
+    if: github.event.schedule == '0 2 * * *' || (github.event_name == 'workflow_dispatch' && (inputs.only == 'all' || inputs.only == 'nightly'))
     name: Thread Safety Analysis
     runs-on: ubuntu-latest
 
@@ -178,7 +261,9 @@ jobs:
   # ==============================================================================
   # Heap Profiling (Massif)
   # ==============================================================================
+  # Was nightly.yml.
   massif:
+    if: github.event.schedule == '0 2 * * *' || (github.event_name == 'workflow_dispatch' && (inputs.only == 'all' || inputs.only == 'nightly'))
     name: Heap Profiling
     runs-on: ubuntu-latest
 
@@ -242,7 +327,9 @@ jobs:
   # ==============================================================================
   # Security Audit with Facebook Infer (if available)
   # ==============================================================================
+  # Was nightly.yml.
   infer:
+    if: github.event.schedule == '0 2 * * *' || (github.event_name == 'workflow_dispatch' && (inputs.only == 'all' || inputs.only == 'nightly'))
     name: Security Audit (Infer)
     runs-on: ubuntu-latest
     continue-on-error: true
@@ -305,7 +392,9 @@ jobs:
   # ==============================================================================
   # LLVM Fuzzer Setup (for future fuzzing)
   # ==============================================================================
+  # Was nightly.yml.
   fuzzing-build:
+    if: github.event.schedule == '0 2 * * *' || (github.event_name == 'workflow_dispatch' && (inputs.only == 'all' || inputs.only == 'nightly'))
     name: Fuzzing Build Check
     runs-on: ubuntu-latest
 
@@ -334,11 +423,12 @@ jobs:
   # ==============================================================================
   # Nightly Summary
   # ==============================================================================
+  # Was nightly.yml.
   nightly-summary:
     name: Nightly Summary
     runs-on: ubuntu-latest
     needs: [sanitizers, deep-memcheck, helgrind, massif, infer, fuzzing-build]
-    if: always()
+    if: always() && (github.event.schedule == '0 2 * * *' || (github.event_name == 'workflow_dispatch' && (inputs.only == 'all' || inputs.only == 'nightly')))
 
     steps:
       - name: Generate summary
@@ -362,3 +452,178 @@ jobs:
         if: failure()
         run: |
           echo "::warning::Some nightly analysis jobs failed. Review the reports."
+
+  # Was simulation-test.yml.
+  simulate:
+    if: github.event.schedule == '0 3 * * *' || (github.event_name == 'workflow_dispatch' && (inputs.only == 'all' || inputs.only == 'simulation-test'))
+    # Was the workflow-level env of simulation-test.yml.
+    env:
+      # v0.1.0 has never existed. embeddedos-org/EoSim tags v0.2.0-book and v1.0.0
+      # through v3.0.1; v1.5.0 is the release marked Latest. No EoSim release
+      # publishes a wheel at any version, so simulate and cross-platform install
+      # from the tag.
+      EOSIM_VERSION: "1.5.0"
+    name: Simulate (${{ matrix.platform }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: [x86_64-linux, arm64-linux, riscv64-linux, stm32f4, raspi4, esp32, nrf52]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install EoSim from source
+        run: |
+          git clone --depth 1 --branch v${{ env.EOSIM_VERSION }} https://github.com/embeddedos-org/EoSim.git "${{ runner.temp }}/eosim"
+          pip install -e "${{ runner.temp }}/eosim"
+      - name: Validate platform
+        run: eosim list
+      - name: Run simulation
+        run: eosim run ${{ matrix.platform }} --headless --timeout 15
+  # Was simulation-test.yml.
+  cross-platform:
+    if: github.event.schedule == '0 3 * * *' || (github.event_name == 'workflow_dispatch' && (inputs.only == 'all' || inputs.only == 'simulation-test'))
+    # Was the workflow-level env of simulation-test.yml (see simulate).
+    env:
+      EOSIM_VERSION: "1.5.0"
+    name: Cross-Platform (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install EoSim
+        shell: bash
+        run: |
+          git clone --depth 1 --branch v${{ env.EOSIM_VERSION }} https://github.com/embeddedos-org/EoSim.git "${{ runner.temp }}/eosim"
+          pip install -e "${{ runner.temp }}/eosim"
+      - name: Validate
+        run: eosim list && eosim doctor
+  # Was simulation-test.yml.
+  sanity-gate:
+    name: Simulation Gate
+    runs-on: ubuntu-latest
+    needs: [simulate, cross-platform]
+    if: always() && (github.event.schedule == '0 3 * * *' || (github.event_name == 'workflow_dispatch' && (inputs.only == 'all' || inputs.only == 'simulation-test')))
+    steps:
+      - name: Results
+        run: |
+          echo "| Job | Status |"
+          echo "|---|---|"
+          echo "| Simulations | ${{ needs.simulate.result }} |"
+          echo "| Cross-platform | ${{ needs.cross-platform.result }} |"
+          if [ "${{ needs.simulate.result }}" != "success" ]; then
+            echo "FAIL"; exit 1
+          fi
+          echo "PASS"
+
+  # Was simulation.yml.
+  qemu-simulation:
+    if: github.event.schedule == '0 3 * * *' || (github.event_name == 'workflow_dispatch' && (inputs.only == 'all' || inputs.only == 'simulation'))
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake ninja-build gcc-arm-none-eabi qemu-system-arm
+
+      - name: Cross-compile for ARM
+        run: |
+          cmake -B build -G Ninja \
+            -DCMAKE_TOOLCHAIN_FILE=cmake/toolchain-arm-cortex-m4.cmake \
+            -DCMAKE_BUILD_TYPE=MinSizeRel \
+            -DENI_BUILD_CLI=OFF -DENI_BUILD_FRAMEWORK=OFF -DENI_BUILD_TESTS=OFF
+          cmake --build build
+
+      - name: QEMU smoke test (real run with timeout)
+        run: |
+          set -e
+          # Find a built ELF image to run under QEMU
+          ELF=$(find build -name "*.elf" -type f | head -1)
+          if [ -z "$ELF" ]; then
+            echo "::warning::No .elf produced; falling back to artifact inventory check"
+            find build -name "*.a" -o -name "*.o" | head -20
+            exit 0
+          fi
+          echo "Running $ELF under qemu-system-arm (15s timeout)..."
+          timeout --preserve-status 15s qemu-system-arm \
+            -M lm3s6965evb -nographic -no-reboot \
+            -semihosting -kernel "$ELF" \
+            -monitor none -d guest_errors \
+            -append "test" 2>&1 | tee qemu.log || true
+          echo "=== Last 40 lines of QEMU output ==="
+          tail -n 40 qemu.log || true
+
+  # Was weekly.yml.
+  comprehensive-build:
+    if: github.event.schedule == '0 6 * * 1' || (github.event_name == 'workflow_dispatch' && (inputs.only == 'all' || inputs.only == 'weekly'))
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake ninja-build cppcheck clang-tidy gcc-arm-none-eabi lcov
+
+      - name: Build with static analysis
+        run: |
+          set -o pipefail
+          set -o pipefail
+          cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug \
+            -DENI_BUILD_TESTS=ON \
+            -DENI_ENABLE_CPPCHECK=ON \
+            -DENI_ENABLE_CLANG_TIDY=ON
+          cmake --build build 2>&1 | tee build-analysis.log
+
+      - name: Run full test suite
+        run: ctest --test-dir build --output-on-failure --timeout 120
+
+      - name: Dependency audit
+        run: |
+          echo "=== CMake Dependencies ==="
+          cmake -B build-audit -G Ninja -DCMAKE_BUILD_TYPE=Release -DENI_BUILD_TESTS=OFF 2>&1 | grep -i "found\|not found\|version"
+          echo "=== System Libraries ==="
+          ldd build/eni 2>/dev/null || echo "Static build or not built"
+
+  # Was weekly.yml.
+  valgrind:
+    if: github.event.schedule == '0 6 * * 1' || (github.event_name == 'workflow_dispatch' && (inputs.only == 'all' || inputs.only == 'weekly'))
+    name: Valgrind Memcheck
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake ninja-build valgrind
+
+      - name: Build (Debug)
+        run: |
+          cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DENI_BUILD_TESTS=ON
+          cmake --build build -j$(nproc)
+
+      - name: Run tests under Valgrind
+        run: |
+          for test in $(find build -name "eni_test_*" -type f -executable 2>/dev/null); do
+            echo "=== Valgrind: $(basename $test) ==="
+            valgrind --leak-check=full --show-leak-kinds=all --error-exitcode=1 \
+              --track-origins=yes --suppressions=valgrind.supp "$test" || true
+          done
+
+      - name: Upload analysis report
+        uses: actions/upload-artifact@v7
+        with:
+          name: weekly-analysis
+          path: build-analysis.log
+          retention-days: 30
