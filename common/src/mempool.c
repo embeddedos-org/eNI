@@ -16,6 +16,12 @@ eni_status_t eni_mempool_init(eni_mempool_t *pool, void *buffer,
         block_size = sizeof(eni_mempool_block_t);
     block_size = (block_size + align - 1) & ~(align - 1);
 
+    /* Align the first block, too: a byte array may start at any address */
+    size_t skip = (align - (uintptr_t)buffer % align) % align;
+    if (buffer_size <= skip) return ENI_ERR_INVALID;
+    buffer = (uint8_t *)buffer + skip;
+    buffer_size -= skip;
+
     memset(pool, 0, sizeof(*pool));
     pool->base = (uint8_t *)buffer;
     pool->buffer_size = buffer_size;
