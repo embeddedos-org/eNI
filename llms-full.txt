@@ -297,8 +297,9 @@ ctest --test-dir build -R eni_json_tests
 
 ```bash
 cmake -B build-arm64 \
-    -DCMAKE_TOOLCHAIN_FILE=cmake/toolchain-aarch64-linux.cmake \
-    -DENI_PLATFORM_LINUX=ON
+    -DCMAKE_SYSTEM_NAME=Linux \
+    -DCMAKE_SYSTEM_PROCESSOR=aarch64 \
+    -DCMAKE_C_COMPILER=aarch64-linux-gnu-gcc
 cmake --build build-arm64
 ```
 
@@ -306,8 +307,9 @@ cmake --build build-arm64
 
 ```bash
 cmake -B build-eos \
-    -DCMAKE_TOOLCHAIN_FILE=cmake/toolchain-arm-none-eabi.cmake \
-    -DENI_PLATFORM_EOS=ON
+    -DCMAKE_TOOLCHAIN_FILE=cmake/toolchain-arm-cortex-m4.cmake \
+    -DENI_PLATFORM_EOS=ON \
+    -DENI_BUILD_FRAMEWORK=OFF -DENI_BUILD_CLI=OFF
 cmake --build build-eos
 ```
 
