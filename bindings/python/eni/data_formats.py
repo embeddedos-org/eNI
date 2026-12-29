@@ -48,8 +48,8 @@ def _get_lib() -> ctypes.CDLL:
         path = _find_libeni()
         if path is None:
             raise OSError(
-                "Cannot find libeni_common. Build the project first or set "
-                "LD_LIBRARY_PATH / DYLD_LIBRARY_PATH."
+                "Cannot find the shared libeni_common. Build the project with "
+                "-DENI_BUILD_SHARED=ON or set LD_LIBRARY_PATH / DYLD_LIBRARY_PATH."
             )
         _lib = ctypes.CDLL(path)
     return _lib
