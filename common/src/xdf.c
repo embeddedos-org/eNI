@@ -276,7 +276,11 @@ eni_status_t eni_xdf_add_stream(eni_xdf_file_t *xdf, const eni_xdf_stream_t *str
     if (!xdf || !xdf->writing || !stream) return ENI_ERR_INVALID;
     if (xdf->stream_count >= ENI_XDF_MAX_STREAMS) return ENI_ERR_OVERFLOW;
 
-    xdf->streams[xdf->stream_count++] = *stream;
+    /* eni_xdf_write_samples() always writes 8-byte doubles. A header that
+     * says anything else makes readers decode them wrongly. */
+    eni_xdf_stream_t *s = &xdf->streams[xdf->stream_count++];
+    *s = *stream;
+    snprintf(s->channel_format, sizeof(s->channel_format), "double64");
 
     /* Write stream header chunk */
     char xml[512];
@@ -289,7 +293,7 @@ eni_status_t eni_xdf_add_stream(eni_xdf_file_t *xdf, const eni_xdf_stream_t *str
         "</info>",
         stream->name, stream->type,
         stream->channel_count, stream->nominal_srate,
-        stream->channel_format[0] ? stream->channel_format : "double64");
+        s->channel_format);
 
     uint32_t chunk_len = (uint32_t)xml_len + 6;
     xdf_write_varlen(xdf->fp, chunk_len);
