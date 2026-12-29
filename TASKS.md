@@ -60,8 +60,9 @@ These commands were derived from the manifests at the repository root. Confirm o
 
 | Check | Command | Default state |
 |-------|---------|---------------|
+| Configure | `cmake -B build -DENI_BUILD_TESTS=ON` | `NOT RUN` |
 | Build | `cmake --build build -j` | `NOT RUN` |
-| Unit tests | `ctest --test-dir build --output-on-failure` | `NOT RUN` |
+| Unit tests | `ctest --test-dir build --output-on-failure --no-tests=error` | `NOT RUN` |
 
 ## Rules
 
