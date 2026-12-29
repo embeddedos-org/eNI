@@ -88,6 +88,8 @@ int eni_artifact_init(eni_artifact_engine_t *engine,
 
 /**
  * Process samples in-place: detect and remove artifacts.
+ * On an enabled channel a NaN or infinite sample is replaced by the running
+ * mean and flagged ENI_ARTIFACT_SAT.
  * @param samples   Array [num_channels] of new samples.
  * @param flags     Output flags per channel (caller allocates).
  * @return 0 on success.

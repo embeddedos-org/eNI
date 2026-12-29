@@ -40,6 +40,9 @@ static void chan_push(eni_artifact_chan_state_t *s,
     if (window_size == 0 || window_size > ENI_ARTIFACT_WINDOW_SIZE) {
         window_size = ENI_ARTIFACT_WINDOW_SIZE;
     }
+    /* The mean and variance are updated incrementally, so a NaN or infinity
+     * would never leave them. */
+    if (!isfinite(sample)) return;
 
     float old = s->ring[s->head];
     s->ring[s->head] = sample;
@@ -149,6 +152,12 @@ int eni_artifact_process(eni_artifact_engine_t *engine,
         }
 
         float sample = samples[ch];
+        if (!isfinite(sample)) {
+            st->artifact_count++;
+            samples[ch] = st->running_mean;
+            if (flags) flags[ch] = ENI_ARTIFACT_SAT;
+            continue;
+        }
         chan_push(st, sample, ws);
 
         float abs_val = fabsf(sample - st->running_mean);
