@@ -220,6 +220,45 @@ static void test_calibration_baseline_with_offset(void)
     PASS();
 }
 
+static void record_short_baseline(eni_calibration_t *cal)
+{
+    assert(eni_calibration_start_baseline(cal) == ENI_OK);
+    for (int s = 0; s < 10; s++) {
+        float sample = (float)(s % 2);
+        assert(eni_calibration_push_baseline_sample(cal, &sample, 1) == ENI_OK);
+    }
+    assert(eni_calibration_finalize_baseline(cal) == ENI_OK);
+    assert(eni_calibration_compute_thresholds(cal, 0.95f) == ENI_OK);
+}
+
+/* The trials of one run must not decide the next one. */
+static void test_recalibration_forgets_old_trials(void)
+{
+    TEST(recalibration_forgets_old_trials);
+    eni_calibration_t cal;
+    assert(eni_calibration_init(&cal, 1, 256.0f) == ENI_OK);
+    record_short_baseline(&cal);
+    assert(eni_calibration_start_validation(&cal) == ENI_OK);
+    for (int t = 0; t < 10; t++)
+        assert(eni_calibration_submit_trial(&cal, t < 4) == ENI_OK);
+    assert(eni_calibration_finalize(&cal, NULL) == ENI_ERR_RUNTIME); /* 40% */
+
+    record_short_baseline(&cal);
+    float after_baseline = eni_calibration_get_accuracy(&cal);
+    eni_status_t second = eni_calibration_finalize(&cal, NULL);
+
+    assert(eni_calibration_start_validation(&cal) == ENI_OK);
+    assert(eni_calibration_submit_trial(&cal, true) == ENI_OK);
+    assert(eni_calibration_start_validation(&cal) == ENI_OK);
+    float after_restart = eni_calibration_get_accuracy(&cal);
+    eni_calibration_destroy(&cal);
+
+    if (after_baseline != 0.0f) { FAIL("accuracy of the old run after a new baseline"); return; }
+    if (second != ENI_OK) { FAIL("new run without trials failed on the old trials"); return; }
+    if (after_restart != 0.0f) { FAIL("old accuracy after restarting validation"); return; }
+    PASS();
+}
+
 static void test_transfer_learning(void)
 {
     TEST(transfer_learning);
@@ -255,6 +294,7 @@ int main(void)
     test_profile_load_keeps_channel_calibration();
     test_calibration_pipeline();
     test_calibration_baseline_with_offset();
+    test_recalibration_forgets_old_trials();
     test_transfer_learning();
     printf("\n%d/%d tests passed\n", tests_passed, tests_run);
     return tests_failed > 0 ? 1 : 0;
