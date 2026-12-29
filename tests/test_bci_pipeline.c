@@ -5,6 +5,9 @@
 #include <assert.h>
 #include <math.h>
 #include "eeg.h"
+#ifdef ENI_HAS_NEURALINK
+#include "neuralink.h"
+#endif
 #include "eni/dsp.h"
 #include "eni/decoder.h"
 #include "eni/feedback.h"
@@ -43,6 +46,43 @@ static void test_eeg_to_dsp(void) {
     eni_eeg_deinit();
     PASS("eeg_to_dsp");
 }
+
+#ifdef ENI_HAS_NEURALINK
+static int g_nl_packets;
+static void count_nl_packet(const eni_nl_packet_t *pkt, void *ctx) {
+    (void)pkt; (void)ctx;
+    g_nl_packets++;
+}
+
+/* stop_stream() stops the packets; start_stream() resumes them. */
+static void test_neuralink_stop_stream(void) {
+    eni_nl_config_t cfg = {0};
+    cfg.channels = 4;
+    cfg.on_packet = count_nl_packet;
+    assert(eni_neuralink_init(&cfg) == 0);
+    assert(eni_neuralink_connect("NL-STOP") == 0);
+    eni_nl_packet_t pkt;
+    assert(eni_neuralink_read_packet(&pkt) == 0);
+    assert(g_nl_packets == 1);
+
+    assert(eni_neuralink_stop_stream() == 0);
+    assert(eni_neuralink_read_packet(&pkt) == -1);
+    assert(eni_neuralink_calibrate(1) == -1);
+    assert(g_nl_packets == 1);
+
+    assert(eni_neuralink_start_stream() == 0);
+    assert(eni_neuralink_read_packet(&pkt) == 0);
+    assert(pkt.sample_index == 1);
+
+    /* A new connection streams at once, also after a stop. */
+    assert(eni_neuralink_stop_stream() == 0);
+    assert(eni_neuralink_disconnect() == 0);
+    assert(eni_neuralink_connect("NL-STOP") == 0);
+    assert(eni_neuralink_read_packet(&pkt) == 0);
+    eni_neuralink_deinit();
+    PASS("neuralink_stop_stream");
+}
+#endif
 
 static void test_dsp_to_decoder(void) {
     /* Create features with known alpha dominance */
@@ -207,6 +247,9 @@ static void test_full_pipeline(void) {
 int main(void) {
     printf("=== ENI BCI Pipeline Integration Tests ===\n");
     test_eeg_to_dsp();
+#ifdef ENI_HAS_NEURALINK
+    test_neuralink_stop_stream();
+#endif
     test_dsp_to_decoder();
     test_decoder_to_feedback();
     test_feedback_nan_confidence_not_triggered();
