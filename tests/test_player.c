@@ -87,6 +87,47 @@ static void test_play_after_pause_before_play(void)
     PASS();
 }
 
+/* stop() must not wait for the rest of a long record. */
+static void test_stop_during_long_record(void)
+{
+    TEST(player_stop_during_long_record);
+    const char *path = "eni_test_player_long.edf";
+    eni_data_header_t hdr;
+    eni_data_header_init(&hdr);
+    hdr.num_channels = 1;
+    hdr.record_duration = 3.0;
+    snprintf(hdr.channels[0].label, ENI_DATA_MAX_LABEL, "Ch0");
+    hdr.channels[0].physical_min = -100.0;
+    hdr.channels[0].physical_max = 100.0;
+    hdr.channels[0].digital_min = -32768;
+    hdr.channels[0].digital_max = 32767;
+    hdr.channels[0].samples_per_record = 1;
+    static eni_edf_file_t edf;
+    if (eni_edf_create(&edf, path, &hdr) != ENI_OK) { FAIL("create failed"); return; }
+    double sample = 1.0;
+    eni_edf_write_record(&edf, &sample, 1);
+    eni_edf_finalize(&edf);
+
+    eni_player_t player;
+    if (eni_player_open(&player, path) != ENI_OK) { FAIL("open failed"); remove(path); return; }
+    g_records_seen = 0;
+    eni_player_set_callback(&player, count_records, NULL);
+    eni_player_play(&player);
+    wait_for_records(1);
+    uint64_t start = eni_platform_monotonic_ms();
+    eni_player_stop(&player);
+    uint64_t took = eni_platform_monotonic_ms() - start;
+    eni_player_close(&player);
+    remove(path);
+    if (took > 1500) {
+        char msg[80];
+        snprintf(msg, sizeof(msg), "stop() took %llu ms of a 3000 ms record", (unsigned long long)took);
+        FAIL(msg);
+        return;
+    }
+    PASS();
+}
+
 static void test_play_to_end(void)
 {
     TEST(player_play_to_end);
@@ -111,6 +152,7 @@ int main(void)
 {
     printf("=== Player Tests ===\n");
     test_play_to_end();
+    test_stop_during_long_record();
     test_play_after_pause_before_play();
     printf("\n%d/%d tests passed\n", tests_passed, tests_run);
     return tests_failed > 0 ? 1 : 0;

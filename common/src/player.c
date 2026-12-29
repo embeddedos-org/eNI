@@ -7,6 +7,22 @@
 #include <string.h>
 #include <stdlib.h>
 
+/* Wait delay_ms, or until stop is requested. A record can last many seconds,
+ * and stop() and close() wait for this thread. */
+static void wait_unless_stopped(eni_player_t *p, uint32_t delay_ms)
+{
+    uint64_t start = eni_platform_monotonic_ms();
+    for (;;) {
+        eni_mutex_lock(&p->lock);
+        bool stop = p->stop_requested;
+        eni_mutex_unlock(&p->lock);
+        uint64_t elapsed = eni_platform_monotonic_ms() - start;
+        if (stop || elapsed >= delay_ms) return;
+        uint64_t left = delay_ms - elapsed;
+        eni_platform_sleep_ms(left < 10 ? (uint32_t)left : 10);
+    }
+}
+
 static void *playback_thread_func(void *arg)
 {
     eni_player_t *p = (eni_player_t *)arg;
@@ -63,7 +79,7 @@ static void *playback_thread_func(void *arg)
         /* Simulate real-time playback */
         if (p->header.record_duration > 0.0 && p->speed > 0.0f) {
             uint32_t delay_ms = (uint32_t)(p->header.record_duration * 1000.0 / p->speed);
-            eni_platform_sleep_ms(delay_ms);
+            wait_unless_stopped(p, delay_ms);
         }
     }
 
