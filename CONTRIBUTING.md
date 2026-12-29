@@ -52,10 +52,14 @@ cmake -B build-min -DENI_BUILD_FRAMEWORK=OFF -DENI_BUILD_CLI=OFF && cmake --buil
 
 When adding a new input provider (e.g., BCI SDK, sensor adapter):
 
-1. Create `providers/src/provider_<name>.c` implementing `eni_provider_ops_t`
-2. Create the corresponding header in `providers/include/eni_providers/`
-3. Register in the provider manager initialization
-4. Add unit tests in `tests/`
+1. Create `providers/<name>/<name>.c` with a `const eni_provider_ops_t` (declared in
+   `common/include/eni/provider_contract.h`), and `providers/<name>/<name>.h` that
+   declares it. `providers/simulator/` is a small example.
+2. In `providers/CMakeLists.txt`, add an `ENI_PROVIDER_<NAME>` option and, when it is
+   on, append the source and the include directory
+3. Pass the ops to `eni_provider_init()`, or to `eni_fw_service_add_provider()` when
+   using ENI-Framework; there is no central registry
+4. Add unit tests in `tests/` and register them in `tests/CMakeLists.txt`
 5. Document the provider in `docs/`
 
 ## Code Guidelines
