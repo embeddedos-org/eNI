@@ -85,6 +85,7 @@ static eni_status_t generic_init(eni_provider_t *prov, const void *config)
 static eni_status_t generic_start(eni_provider_t *prov)
 {
     generic_ctx_t *ctx = (generic_ctx_t *)prov->ctx;
+    if (!ctx) return ENI_ERR_INVALID; /* shut down, or never initialised */
     ENI_LOG_INFO("generic", "connecting to %s...", ctx->endpoint);
 
     if (strlen(ctx->endpoint) == 0) {
