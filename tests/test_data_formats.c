@@ -106,6 +106,43 @@ static void test_native_read_samples_across_calls(void)
     }
 }
 
+/* eni_native_create() writes one channel chunk per header->num_channels, so
+ * a count above ENI_DATA_MAX_CHANNELS reads past header->channels and a
+ * negative one is written to the file as a huge unsigned count. Both must be
+ * refused before a file is made. The header sits in a buffer one channel
+ * longer than eni_data_header_t, so an unfixed create reads zeros rather
+ * than someone else's memory. */
+static void test_native_create_rejects_bad_channel_count(void)
+{
+    TEST(native_create_rejects_bad_channel_count);
+    const char *path = "eni_test_native_bad_channels.eni";
+    const int counts[2] = {ENI_DATA_MAX_CHANNELS + 1, -1};
+    eni_data_header_t *hdr = (eni_data_header_t *)calloc(1,
+        sizeof(eni_data_header_t) + sizeof(eni_channel_info_t));
+    assert(hdr != NULL);
+    char msg[256] = "";
+
+    for (int i = 0; i < 2; i++) {
+        hdr->num_channels = counts[i];
+        eni_native_file_t nf;
+        eni_status_t rc = eni_native_create(&nf, path, hdr, 0);
+        if (rc == ENI_OK) eni_native_finalize(&nf);
+        FILE *fp = fopen(path, "rb");
+        bool created = fp != NULL;
+        if (fp) fclose(fp);
+        remove(path);
+        if (rc != ENI_ERR_INVALID || created) {
+            snprintf(msg, sizeof(msg), "num_channels=%d: rc=%d, file %s (want rc=%d, no file)",
+                     counts[i], (int)rc, created ? "created" : "not created",
+                     (int)ENI_ERR_INVALID);
+            break;
+        }
+    }
+    free(hdr);
+    if (msg[0]) FAIL(msg);
+    else PASS();
+}
+
 static void test_edf_digital_physical_conversion(void)
 {
     TEST(edf_digital_physical_conversion);
@@ -981,6 +1018,7 @@ int main(void)
     test_format_detect();
     test_format_names();
     test_native_read_samples_across_calls();
+    test_native_create_rejects_bad_channel_count();
     test_edf_digital_physical_conversion();
     test_edf_write_read_roundtrip();
     test_edf_header_full_width_fields();
