@@ -6,7 +6,8 @@
 eni_status_t eni_min_signal_processor_init(eni_min_signal_processor_t *sp,
                                            uint32_t epoch_size, uint32_t sample_rate,
                                            float artifact_threshold) {
-    if (!sp) return ENI_ERR_INVALID;
+    /* Without a rate no frequency is known and every band power is 0. */
+    if (!sp || sample_rate == 0) return ENI_ERR_INVALID;
     memset(sp, 0, sizeof(*sp));
     int esize = (int)epoch_size;
     if (esize == 0) esize = 256;

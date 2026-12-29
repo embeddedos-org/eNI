@@ -9,6 +9,9 @@
 #include "eni_min/filter.h"
 #include "eni_min/mapper.h"
 #include "eni_min/normalizer.h"
+#ifdef ENI_HAS_DSP
+#include "eni_min/signal_processor.h"
+#endif
 
 static int tests_run    = 0;
 static int tests_passed = 0;
@@ -156,6 +159,20 @@ static void test_normalizer_passthrough(void)
     PASS();
 }
 
+/* ── Signal processor tests ─────────────────────────────────── */
+
+#ifdef ENI_HAS_DSP
+/* With no sample rate every band power is 0, which decodes as "idle". */
+static void test_signal_processor_zero_sample_rate(void)
+{
+    TEST(signal_processor_zero_sample_rate);
+    static eni_min_signal_processor_t sp;
+    if (eni_min_signal_processor_init(&sp, 256, 0, 100.0f) != ENI_ERR_INVALID) { FAIL("0 Hz accepted"); return; }
+    if (eni_min_signal_processor_init(&sp, 256, 256, 100.0f) != ENI_OK) { FAIL("256 Hz refused"); return; }
+    PASS();
+}
+#endif
+
 /* ── Main ───────────────────────────────────────────────────── */
 
 int main(void)
@@ -169,6 +186,9 @@ int main(void)
     test_mapper_add_and_resolve();
     test_mapper_resolve_unknown();
     test_normalizer_passthrough();
+#ifdef ENI_HAS_DSP
+    test_signal_processor_zero_sample_rate();
+#endif
 
     printf("\nResults: %d/%d passed\n", tests_passed, tests_run);
     return (tests_passed == tests_run) ? 0 : 1;
