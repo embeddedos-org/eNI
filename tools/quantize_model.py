@@ -82,7 +82,10 @@ def write_eni_model(path, layers, quantized=False):
         f.write(struct.pack("<I", len(layers)))
 
         for layer in layers:
-            name_bytes = layer["name"].encode("utf-8")[:31]
+            # The field holds 31 bytes and a NUL. Drop a character the cut
+            # would split, so the stored name stays valid UTF-8.
+            name_bytes = (layer["name"].encode("utf-8")[:31]
+                          .decode("utf-8", "ignore").encode("utf-8"))
             f.write(struct.pack("<32s", name_bytes))
             f.write(struct.pack("<II", layer["input_size"], layer["output_size"]))
             f.write(struct.pack("<I", layer["activation"]))
