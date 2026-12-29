@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // eNI ROS 2 Node — Neural intent publisher and feedback subscriber
 
+#include <stdint.h>
 #include <stdio.h>
 #include <string.h>
 
