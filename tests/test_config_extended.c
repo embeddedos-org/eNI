@@ -196,6 +196,78 @@ static void test_config_dump(void)
     PASS();
 }
 
+/* Write prefix, count times fill, then suffix, as one stretch of text */
+static int write_long_line(const char *path, const char *prefix,
+                           char fill, int count, const char *suffix)
+{
+    FILE *fp = fopen(path, "w");
+    if (!fp) return -1;
+    fputs(prefix, fp);
+    for (int i = 0; i < count; i++) fputc(fill, fp);
+    fputs(suffix, fp);
+    fclose(fp);
+    return 0;
+}
+
+/* The end of a long comment is still a comment, wherever the line is cut */
+static void test_kv_long_comment(void)
+{
+    TEST(kv_long_comment);
+    const char *path = "eni_test_long_comment.cfg";
+    for (int count = 200; count <= 1100; count++) {
+        if (write_long_line(path, "debounce_ms = 200\n#", 'x', count,
+                            "debounce_ms = 5000\nepoch_size = 128\n") != 0) {
+            FAIL("cannot write temp file"); return;
+        }
+        eni_config_t cfg;
+        eni_status_t rc = eni_config_load_file(&cfg, path);
+        remove(path);
+        if (rc != ENI_OK) { FAIL("load_file failed"); return; }
+        if (cfg.filter.debounce_ms != 200) { FAIL("comment text was applied"); return; }
+        if (cfg.dsp.epoch_size != 128) { FAIL("line after the comment was lost"); return; }
+    }
+    PASS();
+}
+
+/* model_path holds 255 characters, so a line that long must be read whole */
+static void test_kv_longest_model_path(void)
+{
+    TEST(kv_longest_model_path);
+    const char *path = "eni_test_long_path.cfg";
+    const char *endings[] = { "\nnum_classes = 4\n", "" };
+    for (int i = 0; i < 2; i++) {
+        if (write_long_line(path, "model_path = ", 'm', 255, endings[i]) != 0) {
+            FAIL("cannot write temp file"); return;
+        }
+        eni_config_t cfg;
+        eni_status_t rc = eni_config_load_file(&cfg, path);
+        remove(path);
+        if (rc != ENI_OK) { FAIL("load_file failed"); return; }
+        if (strlen(cfg.decoder.model_path) != 255) { FAIL("model_path was cut"); return; }
+        if (i == 0 && cfg.decoder.num_classes != 4) { FAIL("next line was lost"); return; }
+    }
+    PASS();
+}
+
+/* A setting that does not fit is ignored as a whole, not applied in part */
+static void test_kv_too_long_setting(void)
+{
+    TEST(kv_too_long_setting);
+    const char *path = "eni_test_long_setting.cfg";
+    if (write_long_line(path, "model_path = ", 'm', 2000,
+                        "debounce_ms = 5000\nnum_classes = 4\n") != 0) {
+        FAIL("cannot write temp file"); return;
+    }
+    eni_config_t cfg;
+    eni_status_t rc = eni_config_load_file(&cfg, path);
+    remove(path);
+    if (rc != ENI_OK) { FAIL("load_file failed"); return; }
+    if (cfg.decoder.model_path[0] != '\0') { FAIL("part of the path was applied"); return; }
+    if (cfg.filter.debounce_ms != 100) { FAIL("end of the line was applied"); return; }
+    if (cfg.decoder.num_classes != 4) { FAIL("next line was lost"); return; }
+    PASS();
+}
+
 int main(void)
 {
     printf("=== ENI Config Extended Tests ===\n\n");
@@ -210,6 +282,9 @@ int main(void)
     test_config_defaults_framework();
     test_config_defaults_null();
     test_config_dump();
+    test_kv_long_comment();
+    test_kv_longest_model_path();
+    test_kv_too_long_setting();
     printf("\n=== Results: %d/%d passed, %d failed ===\n",
            tests_passed, tests_run, tests_failed);
     return tests_failed > 0 ? 1 : 0;

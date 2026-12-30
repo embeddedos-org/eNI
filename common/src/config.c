@@ -191,6 +191,18 @@ static eni_status_t config_load_json(eni_config_t *cfg, const char *path)
     return ENI_OK;
 }
 
+/* Read one line. When it does not fit, skip the rest of it and set *whole to
+ * false, so that the rest is not read as a line of its own. */
+static bool read_line(char *line, int size, FILE *fp, bool *whole)
+{
+    if (!fgets(line, size, fp)) return false;
+    *whole = true;
+    if (strchr(line, '\n')) return true;
+    for (int c = fgetc(fp); c != EOF && c != '\n'; c = fgetc(fp))
+        *whole = false;
+    return true;
+}
+
 static eni_status_t config_load_kv(eni_config_t *cfg, const char *path)
 {
     FILE *fp = fopen(path, "r");
@@ -199,12 +211,19 @@ static eni_status_t config_load_kv(eni_config_t *cfg, const char *path)
         return ENI_ERR_IO;
     }
 
-    char line[256];
-    while (fgets(line, sizeof(line), fp)) {
+    char line[512]; /* room for the longest model_path and its key */
+    bool whole;
+    while (read_line(line, (int)sizeof(line), fp, &whole)) {
         char *p = line;
         while (*p == ' ' || *p == '\t') p++;
         if (*p == '#' || *p == ';' || *p == '\n' || *p == '\r' || *p == '\0')
             continue;
+
+        if (!whole) {
+            ENI_LOG_WARN("config", "ignoring a line longer than %d characters in %s",
+                         (int)sizeof(line) - 1, path);
+            continue;
+        }
 
         char *eq = strchr(p, '=');
         if (!eq) continue;
