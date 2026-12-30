@@ -268,6 +268,51 @@ static void test_kv_too_long_setting(void)
     PASS();
 }
 
+/* A NUL byte in a line must not hide its end: the next line still counts */
+static void test_kv_nul_byte(void)
+{
+    TEST(kv_nul_byte);
+    const char *path = "eni_test_nul_byte.cfg";
+    static const char content[] = "# hello\0hidden\nepoch_size = 128\nnum_classes = 4\n";
+    FILE *fp = fopen(path, "wb");
+    if (!fp) { FAIL("cannot write temp file"); return; }
+    fwrite(content, 1, sizeof(content) - 1, fp);
+    fclose(fp);
+    eni_config_t cfg;
+    eni_status_t rc = eni_config_load_file(&cfg, path);
+    remove(path);
+    if (rc != ENI_OK) { FAIL("load_file failed"); return; }
+    if (cfg.dsp.epoch_size != 128) { FAIL("line after the NUL byte was lost"); return; }
+    if (cfg.decoder.num_classes != 4) { FAIL("last line was lost"); return; }
+    PASS();
+}
+
+/* A setting is never dropped silently, even when only spaces fit */
+static void test_kv_long_indent_warns(void)
+{
+    TEST(kv_long_indent_warns);
+    const char *path = "eni_test_long_indent.cfg";
+    if (write_long_line(path, "", ' ', 600, "debounce_ms = 5000\nnum_classes = 4\n") != 0) {
+        FAIL("cannot write temp file"); return;
+    }
+    FILE *log = tmpfile();
+    if (!log) { FAIL("cannot open log file"); remove(path); return; }
+    eni_log_set_output(log);
+    eni_config_t cfg;
+    eni_status_t rc = eni_config_load_file(&cfg, path);
+    eni_log_set_output(stderr);
+    remove(path);
+    char text[512];
+    rewind(log);
+    text[fread(text, 1, sizeof(text) - 1, log)] = '\0';
+    fclose(log);
+    if (rc != ENI_OK) { FAIL("load_file failed"); return; }
+    if (!strstr(text, "ignoring a line longer")) { FAIL("no warning"); return; }
+    if (cfg.filter.debounce_ms != 100) { FAIL("end of the line was applied"); return; }
+    if (cfg.decoder.num_classes != 4) { FAIL("next line was lost"); return; }
+    PASS();
+}
+
 int main(void)
 {
     printf("=== ENI Config Extended Tests ===\n\n");
@@ -285,6 +330,8 @@ int main(void)
     test_kv_long_comment();
     test_kv_longest_model_path();
     test_kv_too_long_setting();
+    test_kv_nul_byte();
+    test_kv_long_indent_warns();
     printf("\n=== Results: %d/%d passed, %d failed ===\n",
            tests_passed, tests_run, tests_failed);
     return tests_failed > 0 ? 1 : 0;
