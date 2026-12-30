@@ -583,18 +583,22 @@ static void test_edf_read_annotations_bounds_scan_to_file(void)
 static void test_edf_read_annotations_reports_io_errors(void)
 {
     TEST(edf_read_annotations_reports_io_errors);
-    const char *path = "/tmp/eni_test_annot_io.edf";
+    const char *dir = getenv("TEMP");   /* set on Windows, which has no /tmp */
+    char path[512];
+    snprintf(path, sizeof(path), "%s/eni_test_annot_io.edf", dir ? dir : "/tmp");
     static const char tals[64] =
         "+0" "\x14" "\x14" "\0"
         "+1.5" "\x15" "2" "\x14" "Stim on" "\x14" "\0";
 
-    /* Every read fails: the stream is open for writing only. */
+    /* The second read is short: with half the real record size, two records
+     * seem to fit, but the second one's signal runs past the end of the file.
+     * The annotation of the first record must still be there. */
     static eni_edf_file_t rd;
     assert(read_back_tals(path, tals, (int)sizeof(tals), &rd) == ENI_OK);
-    fclose(rd.fp);
-    rd.fp = fopen(path, "ab");
-    assert(rd.fp);
+    rd.header.num_records = 2;
+    rd.record_size /= 2;
     eni_status_t read_rc = eni_edf_read_annotations(&rd);
+    int stored = rd.annotation_count;
     eni_edf_close(&rd);
 
     /* The seek fails: the record's offset is negative. */
@@ -604,10 +608,11 @@ static void test_edf_read_annotations_reports_io_errors(void)
     eni_edf_close(&rd);
     remove(path);
 
-    if (read_rc != ENI_ERR_IO || seek_rc != ENI_ERR_IO) {
+    if (read_rc != ENI_ERR_IO || stored != 1 || seek_rc != ENI_ERR_IO) {
         char msg[200];
-        snprintf(msg, sizeof(msg), "failed read: rc=%d, failed seek: rc=%d (want %d)",
-                 (int)read_rc, (int)seek_rc, (int)ENI_ERR_IO);
+        snprintf(msg, sizeof(msg),
+                 "failed read: rc=%d stored=%d (want %d, 1), failed seek: rc=%d (want %d)",
+                 (int)read_rc, stored, (int)ENI_ERR_IO, (int)seek_rc, (int)ENI_ERR_IO);
         FAIL(msg);
     } else {
         PASS();
