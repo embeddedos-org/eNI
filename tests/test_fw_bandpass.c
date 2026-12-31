@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 EoS Project
 /*
- * Tests for the framework signal processor's band-pass filter
- * (framework/src/signal_processor.c, ENI_FW_FILTER_BANDPASS).
+ * Tests for the framework signal processor's band-pass and notch filters
+ * (framework/src/signal_processor.c, ENI_FW_FILTER_BANDPASS and _NOTCH).
  *
  * A band-pass from low_hz to high_hz must pass the band: -3 dB (gain 0.7071)
  * at both edges, unity gain at its centre, more than 0.7071 inside the band
@@ -107,6 +107,35 @@ static void test_edges_are_minus_3db(void)
               "%g-%g Hz @ %g Hz: passes %g Hz or %g Hz, outside the band", lo, hi, fs, below, above);
     }
     PASS("edges_are_minus_3db");
+}
+
+/* The notch removes its centre frequency and is 2 Hz wide at -3 dB,
+ * whatever the sample rate. */
+static void test_notch_is_2_hz_wide(void)
+{
+    static const uint32_t rates[] = { 250, 256, 512, 1000, 2000 };
+    static const float centres[] = { 50.0f, 60.0f };
+    for (size_t r = 0; r < sizeof(rates) / sizeof(rates[0]); r++) {
+        for (size_t c = 0; c < sizeof(centres) / sizeof(centres[0]); c++) {
+            double fs = rates[r], f0 = (double)centres[c];
+            eni_fw_filter_config_t notch = { ENI_FW_FILTER_NOTCH, centres[c], 0.0f, 2 };
+            eni_fw_signal_processor_shutdown(&sp);
+            CHECK(eni_fw_signal_processor_init(&sp, 1, 512, rates[r], 1e9f) == ENI_OK, "init failed");
+            CHECK(eni_fw_signal_processor_add_filter(&sp, &notch) == ENI_OK, "notch refused");
+            const eni_fw_filter_t *f = &sp.filters[0];
+
+            double lo = f0, hi = f0;
+            while (lo > 0.0 && response(f, lo, fs) < M_SQRT1_2) lo -= 0.005;
+            while (hi < fs / 2.0 && response(f, hi, fs) < M_SQRT1_2) hi += 0.005;
+            CHECK(fabs((hi - lo) - 2.0) < 0.1, "%g Hz notch @ %g Hz: %.2f Hz wide at -3 dB, want 2",
+                  f0, fs, hi - lo);
+            CHECK(response(f, f0, fs) < 0.01, "%g Hz notch @ %g Hz: gain %.3f at the centre",
+                  f0, fs, response(f, f0, fs));
+            CHECK(response(f, f0 - 10.0, fs) > 0.95 && response(f, f0 + 10.0, fs) > 0.95,
+                  "%g Hz notch @ %g Hz: attenuates 10 Hz away", f0, fs);
+        }
+    }
+    PASS("notch_is_2_hz_wide");
 }
 
 /* Bands whose lower edge fits many periods into one 512-sample epoch. */
@@ -443,6 +472,7 @@ int main(void)
 {
     printf("=== framework band-pass tests ===\n");
     test_edges_are_minus_3db();
+    test_notch_is_2_hz_wide();
     test_sines_through_process();
     test_invalid_band_refused();
     test_lowpass_response();

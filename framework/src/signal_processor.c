@@ -39,9 +39,10 @@ static void compute_filter_coeffs(eni_fw_filter_t *f, uint32_t sample_rate)
         break;
     }
     case ENI_FW_FILTER_NOTCH: {
+        /* -3 dB bandwidth of 2 Hz at any sample rate: for this section
+         * alpha is the tangent of half the bandwidth in radians/sample. */
         float w0 = 2.0f * (float)M_PI * f->cfg.low_hz / fs;
-        float bw = 2.0f * (float)M_PI * 2.0f / fs; /* 2 Hz bandwidth */
-        float alpha = sinf(w0) * sinhf(logf(2.0f) / 2.0f * bw * w0 / sinf(w0));
+        float alpha = tanf((float)M_PI * 2.0f / fs);
         float cos_w0 = cosf(w0);
         float a0 = 1.0f + alpha;
         f->coeffs_b[0] = 1.0f / a0;
