@@ -185,6 +185,21 @@ if(ENI_BUILD_NN)
     set_tests_properties(eni_nn_tests PROPERTIES LABELS "unit")
 endif()
 
+# test_cnn_decoder_api: CNN intent decoder (common/nn). No library builds
+# common/nn/src, so compile the source into the test.
+if(ENI_BUILD_NN)
+    add_executable(eni_test_cnn_decoder_api
+        test_cnn_decoder_api.c
+        ${CMAKE_CURRENT_SOURCE_DIR}/../common/nn/src/cnn_decoder.c)
+    target_include_directories(eni_test_cnn_decoder_api PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/../common/nn/include)
+    if(UNIX AND NOT APPLE)
+        target_link_libraries(eni_test_cnn_decoder_api PRIVATE m)
+    endif()
+    add_test(NAME eni_cnn_decoder_api_tests COMMAND eni_test_cnn_decoder_api)
+    set_tests_properties(eni_cnn_decoder_api_tests PROPERTIES LABELS "unit")
+endif()
+
 # test_quant_conv1d: INT8 conv1d padding (common/nn). No library builds
 # common/nn/src, so compile the source into the test.
 if(ENI_BUILD_NN)
