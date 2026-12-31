@@ -179,10 +179,11 @@ eni_status_t eni_lsl_provider_push_sample(eni_lsl_provider_t *lsl,
     /*
      * TODO: serialize float array into LSL wire format and
      * send via outlet_fd TCP socket.
+     * Until then the sample goes nowhere, so do not report success.
      */
     (void)data;
 
-    return ENI_OK;
+    return ENI_ERR_UNSUPPORTED;
 }
 
 eni_status_t eni_lsl_provider_pull_sample(eni_lsl_provider_t *lsl,
