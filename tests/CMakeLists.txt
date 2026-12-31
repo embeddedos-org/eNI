@@ -511,6 +511,15 @@ if(ENI_BUILD_DATA_FORMATS)
     set_tests_properties(eni_player_tests PROPERTIES LABELS "unit")
 endif()
 
+# JNI bridge of the Java bindings, compiled against the stand-in jni.h in mocks/jni
+if(ENI_BUILD_SESSION)
+    add_executable(eni_test_java_jni test_java_jni.c)
+    target_include_directories(eni_test_java_jni PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/mocks/jni)
+    target_link_libraries(eni_test_java_jni PRIVATE eni_common eni_platform)
+    add_test(NAME eni_java_jni_tests COMMAND eni_test_java_jni)
+    set_tests_properties(eni_java_jni_tests PROPERTIES LABELS "integration")
+endif()
+
 # Session, calibration, profile tests
 if(ENI_BUILD_SESSION)
     add_executable(eni_test_session_calibration test_session_calibration.c)

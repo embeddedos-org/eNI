@@ -148,7 +148,8 @@ public class EniSession implements AutoCloseable {
      * Set the subject identifier for this session.
      *
      * @param subjectId subject identifier string
-     * @throws EniException on failure
+     * @throws EniException on failure, with {@link Status#ERR_INVALID} if
+     *         {@code subjectId} is null
      */
     public void setSubject(String subjectId) throws EniException {
         ensureOpen();

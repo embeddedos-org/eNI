@@ -121,6 +121,10 @@ Java_com_eos_eni_EniSession_nativeSetSubject(JNIEnv *env, jclass cls,
         return (jint)ENI_ERR_INVALID;
     }
 
+    if (!subjectId) { /* GetStringUTFChars(NULL) crashes the JVM */
+        return (jint)ENI_ERR_INVALID;
+    }
+
     const char *c_subject = (*env)->GetStringUTFChars(env, subjectId, NULL);
     if (!c_subject) {
         return (jint)ENI_ERR_NOMEM;
