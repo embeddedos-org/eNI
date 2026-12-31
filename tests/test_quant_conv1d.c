@@ -133,6 +133,30 @@ static void test_kernel_wider_than_input_refused(void)
     PASS("kernel_wider_than_input_refused");
 }
 
+/* Neither operator takes the per-channel scale table, so a weight that needs
+ * one is refused. It used to be computed with the single params.scale. */
+static void test_per_channel_weight_refused(void)
+{
+    eni_quant_params_t op = { 1.0f, 0, false };
+
+    setup(1, 1, 2, 1, 1.0f, 0, 1.0f, 0);
+    w_t.params.per_channel = true;
+    int rc = eni_quant_conv1d(&in_t, &w_t, NULL, &out_t, 1, 0, &op);
+    CHECK(rc == -2, "conv1d with a per-channel weight returned %d, want -2", rc);
+
+    in_t.num_dims = 1;
+    in_t.shape[0] = 1;
+    in_t.size = 1;
+    w_t.num_dims = 2;
+    w_t.shape[0] = 2;
+    w_t.shape[1] = 1;
+    rc = eni_quant_linear(&in_t, &w_t, NULL, &out_t, &op);
+    CHECK(rc == -2, "linear with a per-channel weight returned %d, want -2", rc);
+    w_t.params.per_channel = false;
+    CHECK(eni_quant_linear(&in_t, &w_t, NULL, &out_t, &op) == 0, "per-tensor weight refused");
+    PASS("per_channel_weight_refused");
+}
+
 /* xorshift32, so every run sees the same cases. */
 static uint32_t next_u32(uint32_t *s)
 {
@@ -191,6 +215,7 @@ int main(void)
     test_worked_example();
     test_no_padding_unchanged();
     test_kernel_wider_than_input_refused();
+    test_per_channel_weight_refused();
     test_random_against_reference();
     printf("=== %d passed, %d failed ===\n", passed, failed);
     return failed ? 1 : 0;

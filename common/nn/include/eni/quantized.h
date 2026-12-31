@@ -62,6 +62,8 @@ typedef struct {
  * Quantised fully-connected (linear) layer.
  * out[M] = sum_k( input[K] * weight[M][K] ) + bias[M]
  * All tensors in INT8; accumulation in INT32.
+ * @return 0 on success; -2 if weight->params.per_channel is set, since there
+ *         is no parameter for the per-channel table.
  */
 int eni_quant_linear(const eni_quant_tensor_t *input,
                      const eni_quant_tensor_t *weight,
@@ -72,6 +74,8 @@ int eni_quant_linear(const eni_quant_tensor_t *input,
 /**
  * Quantised 1-D convolution.
  * input: [channels_in][width], weight: [channels_out][channels_in][kernel].
+ * @return 0 on success; -2 if weight->params.per_channel is set, since there
+ *         is no parameter for the per-channel table.
  */
 int eni_quant_conv1d(const eni_quant_tensor_t *input,
                      const eni_quant_tensor_t *weight,
