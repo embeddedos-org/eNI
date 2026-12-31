@@ -761,6 +761,12 @@ if(ENI_BUILD_EIPC_STREAM)
     set_tests_properties(eni_eipc_stream_tests PROPERTIES LABELS "integration")
 endif()
 
+# ROS 2 node, compiled against the stand-in for rclc in mocks/ros2
+add_executable(eni_test_ros2_defaults test_ros2_defaults.c)
+target_include_directories(eni_test_ros2_defaults PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/mocks/ros2)
+add_test(NAME eni_ros2_defaults_tests COMMAND eni_test_ros2_defaults)
+set_tests_properties(eni_ros2_defaults_tests PROPERTIES LABELS "integration")
+
 # test_artifact_removal: sliding-window artifact engine (common/dsp). No
 # library builds common/dsp/src, so compile the source into the test.
 add_executable(eni_test_artifact_removal
