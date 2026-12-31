@@ -262,7 +262,7 @@ static inline void eni_math_normalize_zscore(const float *in, float *out, int n)
 static inline float eni_math_spectral_entropy(const float *psd_bins, int n) {
     float total = 0.0f;
     for (int i = 0; i < n; ++i) total += psd_bins[i];
-    if (total < ENI_MATH_EPSILON) return 0.0f;
+    if (!(total > 0.0f)) return 0.0f;
 
     float entropy = 0.0f;
     for (int i = 0; i < n; ++i) {
@@ -281,7 +281,12 @@ static inline float eni_math_hjorth_activity(const float *signal, int n) {
 static inline float eni_math_hjorth_mobility(const float *signal, int n) {
     if (n <= 2) return 0.0f;
     float var_signal = eni_math_vec_variance(signal, n);
-    if (var_signal < ENI_MATH_EPSILON) return 0.0f;
+    /* A variance this small may be a signal in a large unit (50 uV in volts
+     * is 2.5e-9). It is a rounding residue if it is also tiny next to the
+     * mean. */
+    float mean = eni_math_vec_mean(signal, n);
+    if (var_signal < ENI_MATH_EPSILON &&
+        var_signal <= ENI_MATH_EPSILON * mean * mean) return 0.0f;
 
     float diff[512]; /* stack-allocated, bounded by ENI_DSP_MAX_FFT_SIZE */
     int dn = (n - 1 > 512) ? 512 : n - 1;

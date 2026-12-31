@@ -532,6 +532,17 @@ target_link_libraries(eni_test_types_coverage PRIVATE eni_common)
 add_test(NAME eni_types_coverage_tests COMMAND eni_test_types_coverage)
 set_tests_properties(eni_types_coverage_tests PROPERTIES LABELS "unit")
 
+# test_math_scale: unit independence of Hjorth mobility and spectral entropy
+# (common/math)
+add_executable(eni_test_math_scale test_math_scale.c)
+target_include_directories(eni_test_math_scale PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/../common/math/include)
+if(UNIX AND NOT APPLE)
+    target_link_libraries(eni_test_math_scale PRIVATE m)
+endif()
+add_test(NAME eni_math_scale_tests COMMAND eni_test_math_scale)
+set_tests_properties(eni_math_scale_tests PROPERTIES LABELS "unit")
+
 # log.c: all log levels, filtering, output redirect, null module
 add_executable(eni_test_log_coverage test_log_coverage.c)
 target_link_libraries(eni_test_log_coverage PRIVATE eni_common)
