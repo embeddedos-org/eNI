@@ -145,6 +145,22 @@ endif()
 add_test(NAME eni_stream_bus_extended_tests COMMAND eni_test_stream_bus_extended)
 set_tests_properties(eni_stream_bus_extended_tests PROPERTIES LABELS "unit")
 
+# test_quantized: INT8 linear, quantise, dequantise and conv1d checks
+# (common/nn). No library builds common/nn/src, so compile the source
+# into the test.
+if(ENI_BUILD_NN)
+    add_executable(eni_test_quantized
+        test_quantized.c
+        ${CMAKE_CURRENT_SOURCE_DIR}/../common/nn/src/quantized.c)
+    target_include_directories(eni_test_quantized PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/../common/nn/include)
+    if(UNIX AND NOT APPLE)
+        target_link_libraries(eni_test_quantized PRIVATE m)
+    endif()
+    add_test(NAME eni_quantized_tests COMMAND eni_test_quantized)
+    set_tests_properties(eni_quantized_tests PROPERTIES LABELS "unit")
+endif()
+
 # test_stim_safety_coverage: Stim safety extended coverage
 if(ENI_BUILD_STIMULATOR)
     add_executable(eni_test_stim_safety_coverage test_stim_safety_coverage.c)
