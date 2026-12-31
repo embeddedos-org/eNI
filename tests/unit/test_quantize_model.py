@@ -129,6 +129,19 @@ class TestReadEniModel(unittest.TestCase):
         for w, b in zip(layers[0]["weights"], back["layers"][0]["weights"]):
             self.assertAlmostEqual(w, b, places=6)
 
+    def test_long_name_is_cut_between_characters(self):
+        import tempfile, os
+        layer = {"input_size": 1, "output_size": 1, "activation": 0,
+                 "weights": [1.0]}
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "m.eni_model")
+            for name, want in (("\u00e9" * 16, "\u00e9" * 15),
+                               ("x" * 40, "x" * 31),
+                               ("\u00e9" * 15 + "x", "\u00e9" * 15 + "x")):
+                with self.subTest(name=name):
+                    write_eni_model(path, [dict(layer, name=name)])
+                    self.assertEqual(read_eni_model(path)["layers"][0]["name"], want)
+
     def test_rejects_bad_magic(self):
         import tempfile, os
         with tempfile.TemporaryDirectory() as d:
