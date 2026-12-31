@@ -23,6 +23,11 @@ typedef struct {
     /* Ensemble weights (sum to 1.0) */
     float                   weights[ENI_FW_DECODER_MAX_ENSEMBLE];
 
+    /* Classes seen so far. smoothed_confidence[] and history[] refer to a
+     * class by its index here, so it must not move between calls. */
+    char                    class_names[ENI_DECODE_MAX_CLASSES][ENI_EVENT_INTENT_MAX];
+    int                     class_count;
+
     /* Confidence smoothing (exponential moving average) */
     float                   ema_alpha;
     float                   smoothed_confidence[ENI_DECODE_MAX_CLASSES];
