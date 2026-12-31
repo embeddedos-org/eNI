@@ -38,6 +38,7 @@ def plot_psd(psd, sample_rate=256, fft_size=256, title="Power Spectral Density")
         import matplotlib.pyplot as plt
         import numpy as np
 
+        psd = np.asarray(psd, dtype=np.float64)
         freqs = np.arange(len(psd)) * (sample_rate / fft_size)
         fig, ax = plt.subplots(figsize=(10, 4))
         ax.semilogy(freqs, psd)

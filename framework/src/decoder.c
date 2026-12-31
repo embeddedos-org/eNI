@@ -93,16 +93,24 @@ eni_status_t eni_fw_decoder_process(eni_fw_decoder_t *dec,
         eni_status_t rc = eni_decoder_decode(&dec->decoders[d], features, &result);
         if (rc != ENI_OK) continue;
 
-        if (total_classes == 0) {
-            total_classes = result.count;
-            for (int c = 0; c < result.count && c < ENI_DECODE_MAX_CLASSES; c++) {
-                strncpy(class_names[c], result.intents[c].name, ENI_EVENT_INTENT_MAX - 1);
-                class_names[c][ENI_EVENT_INTENT_MAX - 1] = '\0';
-            }
-        }
-
+        /* Members need not list their classes in the same order: the
+         * energy decoder starts with motor_execute, the nn decoder with
+         * idle. Add each confidence to the class of the same name, and give
+         * a class no earlier member reported the next free slot, while
+         * there is one. */
         for (int c = 0; c < result.count && c < ENI_DECODE_MAX_CLASSES; c++) {
-            combined_confidence[c] += result.intents[c].confidence * dec->weights[d];
+            const char *name = result.intents[c].name;
+            int k = 0;
+            while (k < total_classes &&
+                   strncmp(class_names[k], name, ENI_EVENT_INTENT_MAX - 1) != 0)
+                k++;
+            if (k == total_classes) {
+                if (total_classes >= ENI_DECODE_MAX_CLASSES) continue;
+                strncpy(class_names[k], name, ENI_EVENT_INTENT_MAX - 1);
+                class_names[k][ENI_EVENT_INTENT_MAX - 1] = '\0';
+                total_classes++;
+            }
+            combined_confidence[k] += result.intents[c].confidence * dec->weights[d];
         }
     }
 
