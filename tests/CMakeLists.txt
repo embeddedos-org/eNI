@@ -120,6 +120,17 @@ if(ENI_PROVIDER_EEG)
     set_tests_properties(eni_provider_eeg_tests PROPERTIES LABELS "unit")
 endif()
 
+# test_hal: HAL registry, dispatch and stub backend. No library builds
+# common/hal/src, so the sources are compiled into the test.
+add_executable(eni_test_hal
+    test_hal.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/../common/hal/src/hal.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/../common/hal/src/hal_stub.c)
+target_include_directories(eni_test_hal PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/../common/hal/include)
+add_test(NAME eni_hal_tests COMMAND eni_test_hal)
+set_tests_properties(eni_hal_tests PROPERTIES LABELS "unit")
+
 # ============================================================
 # Coverage Improvement Tests
 # ============================================================
@@ -138,16 +149,35 @@ endif()
 # test_fw_feedback: Feedback controller tests
 if(ENI_BUILD_STIMULATOR)
     add_executable(eni_test_fw_feedback test_fw_feedback.c)
-    target_link_libraries(eni_test_fw_feedback PRIVATE eni_common)
+    target_link_libraries(eni_test_fw_feedback PRIVATE eni_common eni_framework)
     add_test(NAME eni_fw_feedback_tests COMMAND eni_test_fw_feedback)
     set_tests_properties(eni_fw_feedback_tests PROPERTIES LABELS "unit")
 endif()
+
+# test_fw_router: framework event router rules, capacity and classification
+add_executable(eni_test_fw_router test_fw_router.c)
+target_link_libraries(eni_test_fw_router PRIVATE eni_common eni_framework)
+add_test(NAME eni_fw_router_tests COMMAND eni_test_fw_router)
+set_tests_properties(eni_fw_router_tests PROPERTIES LABELS "unit")
+eni_add_memcheck_target(eni_test_fw_router)
 
 # test_config_extended: Config loading (KV, JSON, new keys)
 add_executable(eni_test_config_extended test_config_extended.c)
 target_link_libraries(eni_test_config_extended PRIVATE eni_common)
 add_test(NAME eni_config_extended_tests COMMAND eni_test_config_extended)
 set_tests_properties(eni_config_extended_tests PROPERTIES LABELS "unit")
+
+# test_onnx_loader_api: ONNX protobuf loader (common/nn). No library builds
+# common/nn/src, so compile the source into the test.
+if(ENI_BUILD_NN)
+    add_executable(eni_test_onnx_loader_api
+        test_onnx_loader_api.c
+        ${CMAKE_CURRENT_SOURCE_DIR}/../common/nn/src/onnx_loader.c)
+    target_include_directories(eni_test_onnx_loader_api PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/../common/nn/include)
+    add_test(NAME eni_onnx_loader_api_tests COMMAND eni_test_onnx_loader_api)
+    set_tests_properties(eni_onnx_loader_api_tests PROPERTIES LABELS "unit")
+endif()
 
 # test_stream_bus_extended: Stream bus overflow, pop_wait, stats
 add_executable(eni_test_stream_bus_extended test_stream_bus_extended.c)
@@ -159,12 +189,43 @@ endif()
 add_test(NAME eni_stream_bus_extended_tests COMMAND eni_test_stream_bus_extended)
 set_tests_properties(eni_stream_bus_extended_tests PROPERTIES LABELS "unit")
 
+# test_quantized: INT8 linear, quantise, dequantise and conv1d checks
+# (common/nn). No library builds common/nn/src, so compile the source
+# into the test.
+if(ENI_BUILD_NN)
+    add_executable(eni_test_quantized
+        test_quantized.c
+        ${CMAKE_CURRENT_SOURCE_DIR}/../common/nn/src/quantized.c)
+    target_include_directories(eni_test_quantized PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/../common/nn/include)
+    if(UNIX AND NOT APPLE)
+        target_link_libraries(eni_test_quantized PRIVATE m)
+    endif()
+    add_test(NAME eni_quantized_tests COMMAND eni_test_quantized)
+    set_tests_properties(eni_quantized_tests PROPERTIES LABELS "unit")
+endif()
+
 # test_stim_safety_coverage: Stim safety extended coverage
 if(ENI_BUILD_STIMULATOR)
     add_executable(eni_test_stim_safety_coverage test_stim_safety_coverage.c)
     target_link_libraries(eni_test_stim_safety_coverage PRIVATE eni_common)
     add_test(NAME eni_stim_safety_coverage_tests COMMAND eni_test_stim_safety_coverage)
     set_tests_properties(eni_stim_safety_coverage_tests PROPERTIES LABELS "unit")
+endif()
+
+# test_online_learning: online-learning model (common/nn). No library builds
+# common/nn/src, so compile the source into the test.
+if(ENI_BUILD_NN)
+    add_executable(eni_test_online_learning
+        test_online_learning.c
+        ${CMAKE_CURRENT_SOURCE_DIR}/../common/nn/src/online_learning.c)
+    target_include_directories(eni_test_online_learning PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/../common/nn/include)
+    if(UNIX AND NOT APPLE)
+        target_link_libraries(eni_test_online_learning PRIVATE m)
+    endif()
+    add_test(NAME eni_online_learning_tests COMMAND eni_test_online_learning)
+    set_tests_properties(eni_online_learning_tests PROPERTIES LABELS "unit")
 endif()
 
 # test_platform_extended: Platform threading, condvar, atomics
@@ -188,6 +249,21 @@ if(ENI_BUILD_DSP)
     set_tests_properties(eni_dsp_tests PROPERTIES LABELS "unit")
 endif()
 
+# test_adaptive_filter: LMS, NLMS and RLS filters (common/dsp). No library
+# builds common/dsp/src, so compile the source into the test.
+if(ENI_BUILD_DSP)
+    add_executable(eni_test_adaptive_filter
+        test_adaptive_filter.c
+        ${CMAKE_CURRENT_SOURCE_DIR}/../common/dsp/src/adaptive_filter.c)
+    target_include_directories(eni_test_adaptive_filter PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/../common/dsp/include)
+    if(UNIX AND NOT APPLE)
+        target_link_libraries(eni_test_adaptive_filter PRIVATE m)
+    endif()
+    add_test(NAME eni_adaptive_filter_tests COMMAND eni_test_adaptive_filter)
+    set_tests_properties(eni_adaptive_filter_tests PROPERTIES LABELS "unit")
+endif()
+
 # test_nn: Neural network inference
 if(ENI_BUILD_NN)
     add_executable(eni_test_nn test_nn.c)
@@ -197,6 +273,21 @@ if(ENI_BUILD_NN)
     endif()
     add_test(NAME eni_nn_tests COMMAND eni_test_nn)
     set_tests_properties(eni_nn_tests PROPERTIES LABELS "unit")
+endif()
+
+# test_cnn_decoder_api: CNN intent decoder (common/nn). No library builds
+# common/nn/src, so compile the source into the test.
+if(ENI_BUILD_NN)
+    add_executable(eni_test_cnn_decoder_api
+        test_cnn_decoder_api.c
+        ${CMAKE_CURRENT_SOURCE_DIR}/../common/nn/src/cnn_decoder.c)
+    target_include_directories(eni_test_cnn_decoder_api PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/../common/nn/include)
+    if(UNIX AND NOT APPLE)
+        target_link_libraries(eni_test_cnn_decoder_api PRIVATE m)
+    endif()
+    add_test(NAME eni_cnn_decoder_api_tests COMMAND eni_test_cnn_decoder_api)
+    set_tests_properties(eni_cnn_decoder_api_tests PROPERTIES LABELS "unit")
 endif()
 
 # test_quant_conv1d: INT8 conv1d padding (common/nn). No library builds
@@ -212,6 +303,21 @@ if(ENI_BUILD_NN)
     endif()
     add_test(NAME eni_quant_conv1d_tests COMMAND eni_test_quant_conv1d)
     set_tests_properties(eni_quant_conv1d_tests PROPERTIES LABELS "unit")
+endif()
+
+# test_lstm: LSTM cell (common/nn). No library builds
+# common/nn/src, so compile the source into the test.
+if(ENI_BUILD_NN)
+    add_executable(eni_test_lstm
+        test_lstm.c
+        ${CMAKE_CURRENT_SOURCE_DIR}/../common/nn/src/lstm.c)
+    target_include_directories(eni_test_lstm PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/../common/nn/include)
+    if(UNIX AND NOT APPLE)
+        target_link_libraries(eni_test_lstm PRIVATE m)
+    endif()
+    add_test(NAME eni_lstm_tests COMMAND eni_test_lstm)
+    set_tests_properties(eni_lstm_tests PROPERTIES LABELS "unit")
 endif()
 
 # test_decoder: Neural decoder
@@ -233,6 +339,16 @@ if(ENI_PROVIDER_STIMULATOR_SIM AND ENI_BUILD_STIMULATOR)
     set_tests_properties(eni_stimulator_tests PROPERTIES LABELS "unit")
 endif()
 
+# test_feedback_loop: multi-modal feedback loop. No library builds
+# common/feedback/src, so the source is compiled into the test.
+add_executable(eni_test_feedback_loop
+    test_feedback_loop.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/../common/feedback/src/feedback_loop.c)
+target_include_directories(eni_test_feedback_loop PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/../common/feedback/include)
+add_test(NAME eni_feedback_loop_tests COMMAND eni_test_feedback_loop)
+set_tests_properties(eni_feedback_loop_tests PROPERTIES LABELS "unit")
+
 # test_stim_safety: Stimulation safety system
 if(ENI_BUILD_STIMULATOR)
     add_executable(eni_test_stim_safety test_stim_safety.c)
@@ -252,6 +368,22 @@ if(ENI_PROVIDER_EEG AND ENI_BUILD_DSP AND ENI_BUILD_DECODER AND ENI_BUILD_STIMUL
     set_tests_properties(eni_bci_pipeline_tests PROPERTIES LABELS "integration")
 endif()
 
+# test_feature_fusion: coherence, CSP, normalisation and channel selection
+# (common/dsp). No library builds common/dsp/src, so compile the source into
+# the test.
+if(ENI_BUILD_DSP)
+    add_executable(eni_test_feature_fusion
+        test_feature_fusion.c
+        ${CMAKE_CURRENT_SOURCE_DIR}/../common/dsp/src/feature_fusion.c)
+    target_include_directories(eni_test_feature_fusion PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/../common/dsp/include)
+    if(UNIX AND NOT APPLE)
+        target_link_libraries(eni_test_feature_fusion PRIVATE m)
+    endif()
+    add_test(NAME eni_feature_fusion_tests COMMAND eni_test_feature_fusion)
+    set_tests_properties(eni_feature_fusion_tests PROPERTIES LABELS "unit")
+endif()
+
 # ============================================================
 # Phase 5: Extended Tests & Mock Infrastructure
 # ============================================================
@@ -262,6 +394,14 @@ target_include_directories(eni_test_mocks PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/moc
 target_link_libraries(eni_test_mocks PUBLIC eni_common)
 if(UNIX AND NOT APPLE)
     target_link_libraries(eni_test_mocks PRIVATE m)
+endif()
+
+# min/src/decoder.c: ENI-Min decoder wrapper (scripted backend + energy decoder)
+if(ENI_BUILD_MIN AND ENI_BUILD_DECODER)
+    add_executable(eni_test_min_decoder test_min_decoder.c)
+    target_link_libraries(eni_test_min_decoder PRIVATE eni_common eni_min)
+    add_test(NAME eni_min_decoder_tests COMMAND eni_test_min_decoder)
+    set_tests_properties(eni_min_decoder_tests PROPERTIES LABELS "unit")
 endif()
 
 # Extended DSP tests
@@ -311,6 +451,17 @@ if(ENI_BUILD_STIMULATOR)
     set_tests_properties(eni_stim_safety_extended_tests PROPERTIES LABELS "unit")
 endif()
 
+# min/src/input.c: ENI-Min input stage (scripted provider + simulator)
+if(ENI_BUILD_MIN)
+    add_executable(eni_test_min_input test_min_input.c)
+    target_link_libraries(eni_test_min_input PRIVATE eni_common eni_min eni_providers)
+    if(ENI_PROVIDER_SIMULATOR)
+        target_compile_definitions(eni_test_min_input PRIVATE ENI_TEST_HAS_SIMULATOR)
+    endif()
+    add_test(NAME eni_min_input_tests COMMAND eni_test_min_input)
+    set_tests_properties(eni_min_input_tests PROPERTIES LABELS "unit")
+endif()
+
 # Full pipeline integration test
 if(ENI_BUILD_DSP AND ENI_BUILD_DECODER AND ENI_BUILD_STIMULATOR)
     add_executable(eni_test_full_pipeline integration/test_full_pipeline.c)
@@ -347,6 +498,16 @@ if(UNIX)
 endif()
 add_test(NAME eni_thread_safety_tests COMMAND eni_test_thread_safety)
 set_tests_properties(eni_thread_safety_tests PROPERTIES LABELS "unit")
+
+# test_device_manager_api: device manager scan, connect, sync and shutdown
+add_executable(eni_test_device_manager_api test_device_manager_api.c)
+target_link_libraries(eni_test_device_manager_api PRIVATE eni_common eni_platform)
+if(UNIX)
+    find_package(Threads REQUIRED)
+    target_link_libraries(eni_test_device_manager_api PRIVATE Threads::Threads)
+endif()
+add_test(NAME eni_device_manager_api_tests COMMAND eni_test_device_manager_api)
+set_tests_properties(eni_device_manager_api_tests PROPERTIES LABELS "unit")
 
 # Data format tests (EDF+, BDF+, XDF, annotations)
 if(ENI_BUILD_DATA_FORMATS)
@@ -397,11 +558,30 @@ target_link_libraries(eni_test_event_coverage PRIVATE eni_common)
 add_test(NAME eni_event_coverage_tests COMMAND eni_test_event_coverage)
 set_tests_properties(eni_event_coverage_tests PROPERTIES LABELS "unit")
 
+# xdf.c: XDF stream headers, samples, clock offsets, limits, error paths
+if(ENI_BUILD_DATA_FORMATS)
+    add_executable(eni_test_xdf test_xdf.c)
+    target_link_libraries(eni_test_xdf PRIVATE eni_common)
+    add_test(NAME eni_xdf_tests COMMAND eni_test_xdf)
+    set_tests_properties(eni_xdf_tests PROPERTIES LABELS "unit")
+endif()
+
 # policy.c: eni_policy_dump all branches, overflow, long action, null guards
 add_executable(eni_test_policy_coverage test_policy_coverage.c)
 target_link_libraries(eni_test_policy_coverage PRIVATE eni_common)
 add_test(NAME eni_policy_coverage_tests COMMAND eni_test_policy_coverage)
 set_tests_properties(eni_policy_coverage_tests PROPERTIES LABELS "unit")
+
+# bdf.c: BDF+ round trip, 24-bit samples, header fields, error paths
+if(ENI_BUILD_DATA_FORMATS)
+    add_executable(eni_test_bdf test_bdf.c)
+    target_link_libraries(eni_test_bdf PRIVATE eni_common)
+    if(UNIX AND NOT APPLE)
+        target_link_libraries(eni_test_bdf PRIVATE m)
+    endif()
+    add_test(NAME eni_bdf_tests COMMAND eni_test_bdf)
+    set_tests_properties(eni_bdf_tests PROPERTIES LABELS "unit")
+endif()
 
 # ============================================================
 # Integration Tests: End-to-End Workflows
@@ -428,6 +608,14 @@ if(ENI_BUILD_SESSION)
     endif()
 endif()
 
+# eni_format.c: native format round trip, chunk layout, skipped chunks, error paths
+if(ENI_BUILD_DATA_FORMATS)
+    add_executable(eni_test_eni_format test_eni_format.c)
+    target_link_libraries(eni_test_eni_format PRIVATE eni_common)
+    add_test(NAME eni_eni_format_tests COMMAND eni_test_eni_format)
+    set_tests_properties(eni_eni_format_tests PROPERTIES LABELS "unit")
+endif()
+
 # Minimal session debug test (always builds)
 if(ENI_BUILD_SESSION)
     add_executable(eni_test_mini_session test_mini_session.c)
@@ -441,6 +629,14 @@ if(ENI_BUILD_SESSION)
     endif()
     add_test(NAME eni_mini_session_tests COMMAND eni_test_mini_session)
     set_tests_properties(eni_mini_session_tests PROPERTIES LABELS "unit")
+endif()
+
+# test_profile: user profile init, channel calibration, save/load round trip
+if(ENI_BUILD_SESSION)
+    add_executable(eni_test_profile test_profile.c)
+    target_link_libraries(eni_test_profile PRIVATE eni_common eni_platform)
+    add_test(NAME eni_profile_tests COMMAND eni_test_profile)
+    set_tests_properties(eni_profile_tests PROPERTIES LABELS "unit")
 endif()
 
 # ============================================================
@@ -463,6 +659,17 @@ if(ENI_BUILD_SESSION)
         LABELS "stress"
         TIMEOUT 120
     )
+endif()
+
+# test_fw_signal_processor: framework signal processor config, lifecycle and features
+if(ENI_BUILD_DSP)
+    add_executable(eni_test_fw_signal_processor test_fw_signal_processor.c)
+    target_link_libraries(eni_test_fw_signal_processor PRIVATE eni_common eni_framework)
+    if(UNIX AND NOT APPLE)
+        target_link_libraries(eni_test_fw_signal_processor PRIVATE m)
+    endif()
+    add_test(NAME eni_fw_signal_processor_tests COMMAND eni_test_fw_signal_processor)
+    set_tests_properties(eni_fw_signal_processor_tests PROPERTIES LABELS "unit")
 endif()
 
 # ============================================================
@@ -546,6 +753,18 @@ if(ENI_BUILD_CLI)
             REQUIRE "stimulate: type=haptic"
             POSITIVE "\\[feedback\\] evaluations=[0-9]+ delivered=([0-9]+)")
     endif()
+endif()
+
+# test_sim_api: simulation clock, EEG and BCI generators (sim/). ENI_BUILD_SIM
+# is OFF by default, so this only builds with -DENI_BUILD_SIM=ON.
+if(ENI_BUILD_SIM)
+    add_executable(eni_test_sim_api test_sim_api.c)
+    target_link_libraries(eni_test_sim_api PRIVATE eni_sim)
+    if(UNIX AND NOT APPLE)
+        target_link_libraries(eni_test_sim_api PRIVATE m)
+    endif()
+    add_test(NAME eni_sim_api_tests COMMAND eni_test_sim_api)
+    set_tests_properties(eni_sim_api_tests PROPERTIES LABELS "unit")
 endif()
 
 # EIPC streaming integration (opt-in; built with -DENI_BUILD_EIPC_STREAM=ON)
