@@ -70,15 +70,12 @@ eni_status_t eni_feedback_controller_evaluate(eni_feedback_controller_t *ctrl,
         eni_stim_safety_record(&ctrl->safety, current_time_ms);
 
         /* Emit feedback event */
-        memset(feedback_ev, 0, sizeof(*feedback_ev));
-        feedback_ev->type = ENI_EVENT_FEEDBACK;
+        eni_event_init(feedback_ev, ENI_EVENT_FEEDBACK, "feedback_ctrl");
         feedback_ev->payload.feedback.type = rule->response.type;
         feedback_ev->payload.feedback.channel = rule->response.channel;
         feedback_ev->payload.feedback.amplitude = rule->response.amplitude;
         feedback_ev->payload.feedback.duration_ms = rule->response.duration_ms;
         feedback_ev->payload.feedback.frequency_hz = rule->response.frequency_hz;
-        strncpy(feedback_ev->source, "feedback_ctrl", sizeof(feedback_ev->source) - 1);
-        feedback_ev->source[sizeof(feedback_ev->source) - 1] = '\0';
 
         return ENI_OK;
     }
