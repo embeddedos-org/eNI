@@ -98,6 +98,17 @@ target_link_libraries(eni_test_event_feedback PRIVATE eni_common)
 add_test(NAME eni_event_feedback_tests COMMAND eni_test_event_feedback)
 set_tests_properties(eni_event_feedback_tests PROPERTIES LABELS "unit")
 
+# test_provider_template: the template must work through the provider contract.
+# No library builds it, so compile the source into the test.
+add_executable(eni_test_provider_template
+    test_provider_template.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/../providers/template/template_provider.c)
+target_include_directories(eni_test_provider_template PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/../providers/template)
+target_link_libraries(eni_test_provider_template PRIVATE eni_common)
+add_test(NAME eni_provider_template_tests COMMAND eni_test_provider_template)
+set_tests_properties(eni_provider_template_tests PROPERTIES LABELS "unit")
+
 # test_provider_eeg: EEG non-invasive provider
 if(ENI_PROVIDER_EEG)
     add_executable(eni_test_provider_eeg test_provider_eeg.c)
