@@ -30,6 +30,7 @@ typedef struct {
     int             count;
     int             head;
     int             capacity;
+    int             next;       /* sample the next replay step trains on */
 } eni_ol_replay_buffer_t;
 
 typedef struct {
@@ -47,6 +48,7 @@ int     eni_ol_init(eni_ol_model_t *model, const eni_ol_config_t *config, int nu
 int     eni_ol_update(eni_ol_model_t *model, const float *features, int label, int num_features);
 float   eni_ol_predict(const eni_ol_model_t *model, const float *features, int num_features, int num_classes);
 int     eni_ol_replay_add(eni_ol_model_t *model, const float *features, int label, int num_features);
+/* Trains on num_steps stored samples, continuing where the last call stopped. */
 int     eni_ol_replay_train(eni_ol_model_t *model, int num_steps, int num_features, int num_classes);
 int     eni_ol_save_checkpoint(const eni_ol_model_t *model, void *buffer, size_t buffer_size);
 int     eni_ol_load_checkpoint(eni_ol_model_t *model, const void *buffer, size_t buffer_size);

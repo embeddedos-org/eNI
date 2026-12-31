@@ -97,7 +97,9 @@ int eni_ol_replay_train(eni_ol_model_t *model, int num_steps, int num_features, 
     (void)num_classes;
 
     for (int step = 0; step < num_steps; step++) {
-        int idx = step % model->replay.count;
+        int idx = model->replay.next;
+        if (idx < 0 || idx >= model->replay.count) idx = 0;
+        model->replay.next = idx + 1;
         eni_ol_sample_t *s = &model->replay.samples[idx];
         eni_ol_update(model, s->features, s->label, num_features);
     }
