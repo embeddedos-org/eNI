@@ -88,28 +88,33 @@ endif()
 if(ENI_ENABLE_CLANG_TIDY)
     find_program(CLANG_TIDY clang-tidy)
     if(CLANG_TIDY)
+        # clang-tidy takes the checks as one comma-separated argument.
+        set(ENI_CLANG_TIDY_CHECKS
+            -*
+            bugprone-*
+            cert-*
+            clang-analyzer-*
+            performance-*
+            portability-*
+            readability-braces-around-statements
+            readability-inconsistent-declaration-parameter-name
+            readability-misleading-indentation
+            readability-misplaced-array-index
+            readability-redundant-*
+            misc-definitions-in-headers
+            misc-misplaced-const
+            misc-redundant-expression
+            misc-static-assert
+            misc-unconventional-assign-operator
+            misc-unused-*
+            modernize-use-nullptr
+            concurrency-*
+            -bugprone-easily-swappable-parameters
+        )
+        string(REPLACE ";" "," ENI_CLANG_TIDY_CHECKS "${ENI_CLANG_TIDY_CHECKS}")
         set(CMAKE_C_CLANG_TIDY
             ${CLANG_TIDY}
-            -checks=-*,
-                bugprone-*,
-                cert-*,
-                clang-analyzer-*,
-                performance-*,
-                portability-*,
-                readability-braces-around-statements,
-                readability-inconsistent-declaration-parameter-name,
-                readability-misleading-indentation,
-                readability-misplaced-array-index,
-                readability-redundant-*,
-                misc-definitions-in-headers,
-                misc-misplaced-const,
-                misc-redundant-expression,
-                misc-static-assert,
-                misc-unconventional-assign-operator,
-                misc-unused-*,
-                modernize-use-nullptr,
-                concurrency-*,
-                -bugprone-easily-swappable-parameters
+            -checks=${ENI_CLANG_TIDY_CHECKS}
             --warnings-as-errors=bugprone-*,cert-*,clang-analyzer-*
             --header-filter=.*
         )
