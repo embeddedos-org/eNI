@@ -56,6 +56,27 @@ static void test_format_names(void)
     PASS();
 }
 
+/* Compression is not implemented, so a file must not be marked compressed. */
+static void test_native_refuses_compressed_flag(void)
+{
+    TEST(native_refuses_compressed_flag);
+    const char *path = "eni_test_native_flag.eni";
+    eni_data_header_t hdr;
+    eni_data_header_init(&hdr);
+    hdr.num_channels = 1;
+    hdr.channels[0].sample_rate = 256.0;
+
+    eni_native_file_t nf;
+    eni_status_t rc = eni_native_create(&nf, path, &hdr, ENI_FMT_FLAG_COMPRESSED);
+    if (rc == ENI_OK) eni_native_finalize(&nf);
+    FILE *fp = fopen(path, "rb");
+    if (fp) { fclose(fp); remove(path); }
+
+    if (rc != ENI_ERR_UNSUPPORTED) FAIL("plain data was marked as compressed");
+    else if (fp) FAIL("a file was created");
+    else PASS();
+}
+
 /* Reading a native file in calls smaller than a data chunk must return every
  * sample once, in order: the part of a chunk that did not fit in the buffer is
  * read by the next call, not skipped. */
@@ -980,6 +1001,7 @@ int main(void)
     printf("=== Data Format Tests ===\n");
     test_format_detect();
     test_format_names();
+    test_native_refuses_compressed_flag();
     test_native_read_samples_across_calls();
     test_edf_digital_physical_conversion();
     test_edf_write_read_roundtrip();
