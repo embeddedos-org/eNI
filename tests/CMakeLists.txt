@@ -261,6 +261,19 @@ if(ENI_BUILD_NN)
     set_tests_properties(eni_nn_tests PROPERTIES LABELS "unit")
 endif()
 
+# test_rls_windup: RLS filter with silent and constant input (common/dsp).
+# No library builds common/dsp/src, so compile the source into the test.
+add_executable(eni_test_rls_windup
+    test_rls_windup.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/../common/dsp/src/adaptive_filter.c)
+target_include_directories(eni_test_rls_windup PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/../common/dsp/include)
+if(UNIX AND NOT APPLE)
+    target_link_libraries(eni_test_rls_windup PRIVATE m)
+endif()
+add_test(NAME eni_rls_windup_tests COMMAND eni_test_rls_windup)
+set_tests_properties(eni_rls_windup_tests PROPERTIES LABELS "unit")
+
 # test_cnn_decoder_api: CNN intent decoder (common/nn). No library builds
 # common/nn/src, so compile the source into the test.
 if(ENI_BUILD_NN)

@@ -130,6 +130,9 @@ float eni_nlms_update(eni_nlms_filter_t *f, float input, float desired)
 /*  RLS                                                                      */
 /* ========================================================================= */
 
+/** How far P may grow above its initial 1/delta before forgetting pauses. */
+#define RLS_P_GROWTH_LIMIT 100.0f
+
 int eni_rls_init(eni_rls_filter_t *f, uint32_t order,
                  float lambda, float delta)
 {
@@ -159,6 +162,15 @@ float eni_rls_update(eni_rls_filter_t *f, float input, float desired)
 
     uint32_t N = f->order;
     float inv_lambda = 1.0f / f->lambda;
+
+    /* In a direction the input does not excite (all of them in silence), P
+     * only ever gets divided by lambda and would grow until it overflows and
+     * the weights become NaN. Stop forgetting while P is far above its
+     * starting value 1/delta. */
+    float p_limit = RLS_P_GROWTH_LIMIT / f->delta;
+    for (uint32_t i = 0; i < N; i++) {
+        if (f->P[i][i] > p_limit) inv_lambda = 1.0f;
+    }
 
     /* Shift input into delay line */
     f->x[f->idx] = input;
