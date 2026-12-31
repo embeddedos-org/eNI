@@ -138,10 +138,17 @@ cmake --build build-eos
 
 ## Installation
 
-```bash
-cmake --install build --prefix /usr/local
-```
+The project has no install rules: `cmake --install build` succeeds but copies
+nothing. Use the files from the build tree and the source tree:
 
-This installs:
-- Headers to `<prefix>/include/`
-- Libraries to `<prefix>/lib/`
+- CLI: `build/cli/eni`
+- Libraries: `build/common/libeni_common.a`, `build/platform/libeni_platform.a`,
+  `build/providers/libeni_providers.a`, `build/min/libeni_min.a` and
+  `build/framework/libeni_framework.a`
+- Headers: `common/include/`, `platform/include/`, `min/include/`,
+  `framework/include/` and the provider directories under `providers/`
+
+Compile your code with the same `ENI_HAS_*` definitions as the libraries
+(`ENI_HAS_DSP`, `ENI_HAS_NN`, `ENI_HAS_DECODER`, `ENI_HAS_STIMULATOR`,
+`ENI_HAS_DATA_FORMATS` and `ENI_HAS_SESSION` with the default options). The size
+of `eni_min_service_t` depends on them.
