@@ -71,16 +71,22 @@ eni_status_t eni_eipc_bridge_send_tool_request(eni_eipc_bridge_t *bridge,
     if (!bridge->connected) return ENI_ERR_CONNECT;
 
     eipc_kv_t eipc_args[EIPC_MAX_ARGS];
-    int count = arg_count < EIPC_MAX_ARGS ? arg_count : EIPC_MAX_ARGS;
 
-    for (int i = 0; i < count; i++) {
+    /* Refuse what does not fit. A request that is cut and sent anyway runs the
+     * tool with other arguments than the caller asked for. */
+    if (arg_count > EIPC_MAX_ARGS) return ENI_ERR_OVERFLOW;
+
+    for (int i = 0; i < arg_count; i++) {
+        if (strlen(args[i].key) >= sizeof(eipc_args[i].key) ||
+            strlen(args[i].value) >= sizeof(eipc_args[i].value))
+            return ENI_ERR_OVERFLOW;
         memset(&eipc_args[i], 0, sizeof(eipc_args[i]));
         strncpy(eipc_args[i].key, args[i].key, sizeof(eipc_args[i].key) - 1);
         strncpy(eipc_args[i].value, args[i].value, sizeof(eipc_args[i].value) - 1);
     }
 
     eipc_status_t st = eipc_client_send_tool_request(&bridge->client, tool,
-                                                      eipc_args, count);
+                                                      eipc_args, arg_count);
     if (st != EIPC_OK) {
         ENI_LOG_ERROR("eipc_bridge", "send_tool_request '%s' failed: %d", tool, st);
         bridge->error_count++;
