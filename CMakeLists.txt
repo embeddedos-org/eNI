@@ -62,6 +62,12 @@ if(ENI_BUILD_FRAMEWORK)
     add_subdirectory(framework)
 endif()
 
+# cli/main.c drives both runtimes with the simulator provider.
+if(ENI_BUILD_CLI AND NOT (ENI_BUILD_MIN AND ENI_BUILD_FRAMEWORK AND ENI_PROVIDER_SIMULATOR))
+    message(STATUS "CLI not built: it needs ENI_BUILD_MIN, ENI_BUILD_FRAMEWORK and ENI_PROVIDER_SIMULATOR")
+    set(ENI_BUILD_CLI OFF)
+endif()
+
 if(ENI_BUILD_CLI)
     add_subdirectory(cli)
 endif()

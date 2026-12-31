@@ -123,7 +123,7 @@ python run_all_tests.py      # runs pytest on tests/unit, functional, performanc
 |--------|---------|---------|
 | `ENI_BUILD_MIN` | `ON` | ENI-Min runtime |
 | `ENI_BUILD_FRAMEWORK` | `ON` | ENI-Framework runtime |
-| `ENI_BUILD_CLI` | `ON` | `eni` CLI |
+| `ENI_BUILD_CLI` | `ON` | `eni` CLI (built only with both runtimes and the simulator provider on) |
 | `ENI_BUILD_DSP` | `ON` | DSP module |
 | `ENI_BUILD_DECODER` | `ON` | Neural decoder |
 | `ENI_BUILD_NN` | `ON` | NN inference engine |
