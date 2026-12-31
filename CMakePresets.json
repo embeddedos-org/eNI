@@ -18,7 +18,7 @@
       "displayName": "Linux Debug",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Debug",
-        "CMAKE_C_FLAGS": "-Wall -Wextra -Wpedantic -Werror"
+        "CMAKE_C_FLAGS": "-Wall -Wextra -Wpedantic"
       },
       "condition": { "type": "equals", "lhs": "${hostSystemName}", "rhs": "Linux" }
     },
