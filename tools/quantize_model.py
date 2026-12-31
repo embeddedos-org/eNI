@@ -161,15 +161,18 @@ def _fail(msg):
 def main(argv=None):
     parser = argparse.ArgumentParser(description="eNI Model Quantization Tool")
     parser.add_argument("--input", "-i", required=True, help="Input model path (.onnx or .eni_model)")
-    parser.add_argument("--output", "-o", required=True, help="Output quantized model path")
+    parser.add_argument("--output", "-o", help="Output quantized model path (not needed with --info)")
     parser.add_argument("--bits", type=int, default=8, choices=[4, 8], help="Quantization bits (default: 8)")
     parser.add_argument("--calibration-data", help="Calibration data file (.npy)")
     parser.add_argument("--info", action="store_true", help="Show model info without quantizing")
     args = parser.parse_args(argv)
+    if args.output is None and not args.info:
+        parser.error("the following arguments are required: --output/-o")
 
     print("eNI Quantization Tool v0.3.0")
     print(f"  Input:  {args.input}")
-    print(f"  Output: {args.output}")
+    if args.output is not None:
+        print(f"  Output: {args.output}")
     print(f"  Bits:   {args.bits}")
 
     if not os.path.isfile(args.input):

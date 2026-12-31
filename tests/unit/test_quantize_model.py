@@ -229,6 +229,22 @@ class TestMainFailClosed(unittest.TestCase):
             main(["-i", inp, "-o", out, "--info"])  # must not raise
             self.assertFalse(os.path.exists(out))
 
+    def test_info_does_not_need_an_output(self):
+        import tempfile, os
+        with tempfile.TemporaryDirectory() as d:
+            inp = os.path.join(d, "m.eni_model")
+            self._write_float_model(inp, [0.5] * 8)
+            main(["-i", inp, "--info"])  # must not raise
+
+    def test_quantizing_still_needs_an_output(self):
+        import tempfile, os
+        with tempfile.TemporaryDirectory() as d:
+            inp = os.path.join(d, "m.eni_model")
+            self._write_float_model(inp, [0.5] * 8)
+            with self.assertRaises(SystemExit) as cm:
+                main(["-i", inp])
+            self.assertEqual(cm.exception.code, 2)
+
 
 if __name__ == "__main__":
     unittest.main()
