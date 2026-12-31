@@ -317,6 +317,21 @@ if(ENI_BUILD_DECODER)
     set_tests_properties(eni_decoder_tests PROPERTIES LABELS "unit")
 endif()
 
+# test_onnx_graph_name: ONNX loader model name (common/nn). No library builds
+# common/nn/src, so compile the source into the test.
+if(ENI_BUILD_NN)
+    add_executable(eni_test_onnx_graph_name
+        test_onnx_graph_name.c
+        ${CMAKE_CURRENT_SOURCE_DIR}/../common/nn/src/onnx_loader.c)
+    target_include_directories(eni_test_onnx_graph_name PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/../common/nn/include)
+    if(UNIX AND NOT APPLE)
+        target_link_libraries(eni_test_onnx_graph_name PRIVATE m)
+    endif()
+    add_test(NAME eni_onnx_graph_name_tests COMMAND eni_test_onnx_graph_name)
+    set_tests_properties(eni_onnx_graph_name_tests PROPERTIES LABELS "unit")
+endif()
+
 # test_stimulator: Simulated stimulator
 if(ENI_PROVIDER_STIMULATOR_SIM AND ENI_BUILD_STIMULATOR)
     add_executable(eni_test_stimulator test_stimulator.c)

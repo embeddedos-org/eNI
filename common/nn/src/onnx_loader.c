@@ -242,6 +242,9 @@ static eni_onnx_status_t parse_graph(pb_reader_t *r, eni_onnx_model_t *model)
             model->num_layers++;
             break;
         }
+        case 2: /* name */
+            pb_read_string(r, model->name, ENI_ONNX_MAX_NAME_LEN);
+            break;
         case 5: { /* initializer (repeated TensorProto) */
             const uint8_t *sub_data;
             uint32_t sub_len;
