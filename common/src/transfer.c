@@ -81,6 +81,9 @@ eni_status_t eni_transfer_compute_alignment(eni_transfer_t *xfer)
 {
     if (!xfer) return ENI_ERR_INVALID;
 
+    /* A fit never stores a standard deviation of 0, so 0 means no fit yet */
+    if (xfer->src_std[0] == 0.0f || xfer->tgt_std[0] == 0.0f) return ENI_ERR_RUNTIME;
+
     int n = xfer->num_features;
 
     /* Simple alignment: scale by target_std / source_std (diagonal transform)
