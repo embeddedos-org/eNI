@@ -4,6 +4,10 @@
 
 #include <stdio.h>
 #include <string.h>
+#ifndef _WIN32
+#include <signal.h>
+#include <sys/time.h>
+#endif
 #include "eni/common.h"
 #include "eni_platform/platform.h"
 
@@ -202,6 +206,39 @@ static void test_monotonic_clock(void)
     PASS();
 }
 
+/* ── Test: a signal does not cut a sleep short ── */
+#ifndef _WIN32
+static volatile sig_atomic_t g_alarm_count = 0;
+
+static void on_alarm(int sig)
+{
+    (void)sig;
+    g_alarm_count++;
+}
+
+static void test_sleep_survives_signal(void)
+{
+    TEST(sleep_survives_signal);
+    struct sigaction sa, old_sa;
+    memset(&sa, 0, sizeof(sa));
+    sa.sa_handler = on_alarm;
+    sigaction(SIGALRM, &sa, &old_sa);
+
+    struct itimerval timer;
+    memset(&timer, 0, sizeof(timer));
+    timer.it_value.tv_usec = 50000; /* one signal, 50 ms into the sleep */
+    uint64_t t1 = eni_platform_monotonic_ms();
+    setitimer(ITIMER_REAL, &timer, NULL);
+    eni_platform_sleep_ms(300);
+    uint64_t slept = eni_platform_monotonic_ms() - t1;
+    sigaction(SIGALRM, &old_sa, NULL);
+
+    if (g_alarm_count != 1) { FAIL("the signal did not arrive"); return; }
+    if (slept < 299) { FAIL("sleep returned early"); return; }
+    PASS();
+}
+#endif
+
 /* ── Test: atomics ── */
 static void test_atomics(void)
 {
@@ -232,6 +269,9 @@ int main(void)
     test_mutex_trylock();
     test_platform_info();
     test_monotonic_clock();
+#ifndef _WIN32
+    test_sleep_survives_signal();
+#endif
     test_atomics();
     printf("\n=== Results: %d/%d passed, %d failed ===\n",
            tests_passed, tests_run, tests_failed);
