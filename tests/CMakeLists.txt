@@ -51,6 +51,10 @@ endif()
 
 add_executable(eni_test_providers test_providers.c)
 target_link_libraries(eni_test_providers PRIVATE eni_common eni_providers)
+# generic is a socket client; the tests that use it are for POSIX hosts.
+if(ENI_PROVIDER_GENERIC AND UNIX)
+    target_compile_definitions(eni_test_providers PRIVATE ENI_TEST_GENERIC_PROVIDER)
+endif()
 add_test(NAME eni_provider_tests COMMAND eni_test_providers)
 set_tests_properties(eni_provider_tests PROPERTIES LABELS "unit")
 eni_add_memcheck_target(eni_test_providers)

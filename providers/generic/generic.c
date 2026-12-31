@@ -37,8 +37,9 @@ typedef struct {
     int             connected;
 } generic_ctx_t;
 
-/* Parse "host:port" from endpoint string */
-static void parse_host_port(const char *endpoint, char *host, size_t host_size, int *port)
+/* Parse "host:port" from endpoint string. Returns 0, or -1 if the text after
+ * the colon is not a port number. */
+static int parse_host_port(const char *endpoint, char *host, size_t host_size, int *port)
 {
     *port = 9000; /* default port for generic BCI stream */
     const char *colon = strrchr(endpoint, ':');
@@ -47,11 +48,15 @@ static void parse_host_port(const char *endpoint, char *host, size_t host_size, 
         if (hlen >= host_size) hlen = host_size - 1;
         memcpy(host, endpoint, hlen);
         host[hlen] = '\0';
-        *port = atoi(colon + 1);
+        char *end = NULL;
+        long value = strtol(colon + 1, &end, 10);
+        if (end == colon + 1 || *end != '\0' || value < 1 || value > 65535) return -1;
+        *port = (int)value;
     } else {
         strncpy(host, endpoint, host_size - 1);
         host[host_size - 1] = '\0';
     }
+    return 0;
 }
 
 static eni_status_t generic_init(eni_provider_t *prov, const void *config)
@@ -95,7 +100,10 @@ static eni_status_t generic_start(eni_provider_t *prov)
 
     char host[256] = {0};
     int port = 9000;
-    parse_host_port(ctx->endpoint, host, sizeof(host), &port);
+    if (parse_host_port(ctx->endpoint, host, sizeof(host), &port) != 0) {
+        ENI_LOG_ERROR("generic", "invalid port in endpoint '%s'", ctx->endpoint);
+        return ENI_ERR_CONFIG;
+    }
 
 #ifdef _WIN32
     WSADATA wsa;

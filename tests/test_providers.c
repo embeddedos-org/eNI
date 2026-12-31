@@ -5,6 +5,9 @@
 #include <stdio.h>
 #include <string.h>
 #include "eni/common.h"
+#ifdef ENI_TEST_GENERIC_PROVIDER
+#include "generic.h"
+#endif
 
 static int tests_run = 0, tests_passed = 0, tests_failed = 0;
 #define TEST(name) do { tests_run++; printf("  TEST %-40s ", #name); } while(0)
@@ -21,6 +24,30 @@ static void test_simulator_ops_exist(void)
     if (!eni_provider_simulator_ops.poll) { FAIL("poll is NULL"); return; }
     PASS();
 }
+
+#ifdef ENI_TEST_GENERIC_PROVIDER
+/* A port that is not a number must be refused, not read as another port. */
+static void test_generic_endpoint_port(void)
+{
+    TEST(generic_endpoint_port);
+    static const char *const bad[] = {
+        "127.0.0.1:", "127.0.0.1:abc", "127.0.0.1:1O00", "127.0.0.1:0",
+        "127.0.0.1:-1", "127.0.0.1:65536",
+    };
+    for (size_t i = 0; i < sizeof(bad) / sizeof(bad[0]); i++) {
+        eni_generic_config_t cfg = { ENI_TRANSPORT_TCP, bad[i], 10 };
+        eni_provider_t prov;
+        memset(&prov, 0, sizeof(prov));
+        if (eni_provider_init(&prov, &eni_provider_generic_ops, "generic", &cfg) != ENI_OK) {
+            FAIL("init failed"); return;
+        }
+        eni_status_t st = eni_provider_start(&prov);
+        eni_provider_shutdown(&prov);
+        if (st != ENI_ERR_CONFIG) { printf("(%s) ", bad[i]); FAIL("bad port not refused"); return; }
+    }
+    PASS();
+}
+#endif
 
 static void test_provider_init(void)
 {
@@ -39,6 +66,9 @@ int main(void)
 {
     printf("=== ENI Provider Tests ===\n\n");
     test_simulator_ops_exist();
+#ifdef ENI_TEST_GENERIC_PROVIDER
+    test_generic_endpoint_port();
+#endif
     test_provider_init();
     printf("\n=== Results: %d/%d passed, %d failed ===\n",
            tests_passed, tests_run, tests_failed);
