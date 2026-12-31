@@ -322,6 +322,40 @@ static void test_sim_all_types(void) {
     PASS("sim_all_types");
 }
 
+/* Each stimulator keeps its own status; they used to share one. */
+static void test_sim_two_instances(void) {
+    eni_stimulator_t a, b;
+    eni_stim_status_t status;
+    memset(&a, 0, sizeof(a));
+    memset(&b, 0, sizeof(b));
+
+    eni_stim_params_t pa = {0}, pb = {0};
+    pa.type = ENI_STIM_HAPTIC;
+    pa.amplitude = 0.5f;
+    pb.type = ENI_STIM_VISUAL;
+    pb.amplitude = 0.2f;
+
+    assert(eni_stimulator_sim_ops.init(&a, NULL) == ENI_OK);
+    assert(eni_stimulator_sim_ops.stimulate(&a, &pa) == ENI_OK);
+    assert(eni_stimulator_sim_ops.init(&b, NULL) == ENI_OK);
+    assert(eni_stimulator_sim_ops.get_status(&a, &status) == ENI_OK);
+    assert(status.active && status.total_stimulations == 1);
+
+    assert(eni_stimulator_sim_ops.stimulate(&b, &pb) == ENI_OK);
+    assert(eni_stimulator_sim_ops.stop(&b) == ENI_OK);
+    eni_stimulator_sim_ops.shutdown(&b);
+    assert(eni_stimulator_sim_ops.get_status(&a, &status) == ENI_OK);
+    assert(status.active && status.total_stimulations == 1);
+    assert(status.current_type == ENI_STIM_HAPTIC);
+
+    /* After shutdown the calls report an error. */
+    assert(eni_stimulator_sim_ops.stimulate(&b, &pb) == ENI_ERR_INVALID);
+    assert(eni_stimulator_sim_ops.get_status(&b, &status) == ENI_ERR_INVALID);
+
+    eni_stimulator_sim_ops.shutdown(&a);
+    PASS("sim_two_instances");
+}
+
 int main(void) {
     printf("=== ENI Stimulator Tests ===\n");
     test_sim_ops_table();
@@ -336,6 +370,7 @@ int main(void) {
     test_sim_stimulate();
     test_sim_stop();
     test_sim_all_types();
+    test_sim_two_instances();
     printf("\n=== ALL %d TESTS PASSED ===\n", passed);
     return 0;
 }
