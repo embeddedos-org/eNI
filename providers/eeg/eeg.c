@@ -242,7 +242,9 @@ int eni_eeg_read_packet(eni_eeg_packet_t *pkt) {
     pkt->timestamp_us = g_eeg.packet_idx * (1000000ULL / g_eeg.cfg.sample_rate);
 
     float fs = (float)g_eeg.cfg.sample_rate;
-    float t = (float)g_eeg.packet_idx / fs;
+    /* All components have whole-Hz frequencies and repeat every second. Time
+     * within the second stays exact however long the stream runs. */
+    float t = (float)(g_eeg.packet_idx % g_eeg.cfg.sample_rate) / fs;
     float pi2 = 2.0f * 3.14159f;
 
     for (uint32_t ch = 0; ch < pkt->channel_count; ch++) {
@@ -272,8 +274,7 @@ int eni_eeg_read_packet(eni_eeg_packet_t *pkt) {
         }
 
         /* Background noise (~5µV) */
-        float noise_seed = (float)(g_eeg.packet_idx * 7 + ch * 13) / 1000.0f;
-        noise_seed = noise_seed - (float)(int)noise_seed;
+        float noise_seed = (float)((g_eeg.packet_idx * 7 + ch * 13) % 1000) / 1000.0f;
         raw += (noise_seed - 0.5f) * 10.0f;
 
         if (g_eeg.cfg.filter_enabled)

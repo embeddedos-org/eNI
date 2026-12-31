@@ -94,10 +94,11 @@ int eni_neuralink_read_packet(eni_nl_packet_t *pkt) {
 
     /* Generate simulated neural data (realistic spike patterns) */
     for (uint32_t ch = 0; ch < pkt->channel_count; ch++) {
-        float t = (float)g_nl.packet_idx / (float)g_nl.cfg.sample_rate;
+        /* The alpha rhythm repeats every second. Time within the second stays
+         * exact however long the stream runs. */
+        float t = (float)(g_nl.packet_idx % g_nl.cfg.sample_rate) / (float)g_nl.cfg.sample_rate;
         /* Background neural noise (~10uV) */
-        float noise = ((float)(g_nl.packet_idx * 7 + ch * 13) / 1000.0f);
-        noise = noise - (float)(int)noise; /* fract */
+        float noise = (float)((g_nl.packet_idx * 7 + ch * 13) % 1000) / 1000.0f;
         noise = (noise - 0.5f) * 20.0f; /* ±10uV */
         /* Alpha rhythm (8-12 Hz) */
         float alpha = 15.0f * sinf(2.0f * 3.14159f * 10.0f * t + (float)ch * 0.1f);

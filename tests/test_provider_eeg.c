@@ -10,6 +10,9 @@
 #include <assert.h>
 #include <math.h>
 #include "eeg.h"
+#ifdef ENI_HAS_NEURALINK
+#include "neuralink.h"
+#endif
 
 static int passed = 0;
 #define PASS(name) do { printf("[PASS] %s\n", name); passed++; } while(0)
@@ -140,6 +143,51 @@ static void test_eeg_calibrate(void) {
     assert(eni_eeg_calibrate(1000) == 0);
     eni_eeg_deinit();
     PASS("eeg_calibrate");
+}
+
+/* At 1000 Hz every part of the simulated signals repeats after 3000 packets,
+ * so packet n + 3000000 must equal packet n. The time used to be kept in a
+ * float since the start, and lost precision as the stream went on. */
+#define LATE_OFFSET 3000000u
+#define LATE_COUNT  1000u
+static void test_simulated_signal_stays_exact(void) {
+    static float first[LATE_COUNT];
+    eni_eeg_config_t cfg = {0};
+    cfg.channels = 1;
+    cfg.sample_rate = 1000;
+    assert(eni_eeg_init(&cfg) == 0);
+    assert(eni_eeg_connect("sim:EEG-LATE") == 0);
+    float worst = 0.0f;
+    for (uint32_t i = 0; i < LATE_OFFSET + LATE_COUNT; i++) {
+        eni_eeg_packet_t pkt;
+        assert(eni_eeg_read_packet(&pkt) == 0);
+        if (i < LATE_COUNT) first[i] = pkt.channel_data[0];
+        if (i >= LATE_OFFSET)
+            worst = fmaxf(worst, fabsf(pkt.channel_data[0] - first[i - LATE_OFFSET]));
+    }
+    printf("    eeg: worst difference %.4f uV\n", (double)worst);
+    assert(worst < 0.001f);
+    eni_eeg_deinit();
+
+#ifdef ENI_HAS_NEURALINK
+    eni_nl_config_t nl_cfg = {0};
+    nl_cfg.channels = 1;
+    nl_cfg.sample_rate = 1000;
+    assert(eni_neuralink_init(&nl_cfg) == 0);
+    assert(eni_neuralink_connect("NL-LATE") == 0);
+    worst = 0.0f;
+    for (uint32_t i = 0; i < LATE_OFFSET + LATE_COUNT; i++) {
+        eni_nl_packet_t pkt;
+        assert(eni_neuralink_read_packet(&pkt) == 0);
+        if (i < LATE_COUNT) first[i] = pkt.channel_data[0];
+        if (i >= LATE_OFFSET)
+            worst = fmaxf(worst, fabsf(pkt.channel_data[0] - first[i - LATE_OFFSET]));
+    }
+    printf("    neuralink: worst difference %.4f uV\n", (double)worst);
+    assert(worst < 0.001f);
+    eni_neuralink_deinit();
+#endif
+    PASS("simulated_signal_stays_exact");
 }
 
 static void test_eeg_montage(void) {
@@ -286,6 +334,7 @@ int main(void) {
     test_eeg_read_packet();
     test_eeg_impedance();
     test_eeg_calibrate();
+    test_simulated_signal_stays_exact();
     test_eeg_montage();
     test_eeg_provider_vtable();
     test_eeg_filter_disabled_passthrough();
