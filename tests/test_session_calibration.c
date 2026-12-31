@@ -114,6 +114,27 @@ static void test_profile_save_load(void)
     PASS();
 }
 
+/* 60 s at 256 Hz of +/-1 around an offset of 100000. Every sample and the
+ * mean are exact in float, so the statistics must be mean 100000, std 1. */
+static void test_transfer_long_recording_with_offset(void)
+{
+    TEST(transfer_long_recording_with_offset);
+    enum { SAMPLES = 256 * 60 };
+    static float samples[SAMPLES];
+    static eni_transfer_t xfer;
+    for (int s = 0; s < SAMPLES; s++)
+        samples[s] = (s % 2 == 0) ? 100001.0f : 99999.0f;
+    assert(eni_transfer_init(&xfer, 1) == ENI_OK);
+    assert(eni_transfer_fit_source(&xfer, samples, SAMPLES) == ENI_OK);
+
+    if (xfer.src_mean[0] != 100000.0f || fabsf(xfer.src_std[0] - 1.0f) > 1e-3f) {
+        printf("(mean %.4f, std %.4f) ", (double)xfer.src_mean[0], (double)xfer.src_std[0]);
+        FAIL("expected mean 100000, std 1");
+        return;
+    }
+    PASS();
+}
+
 /* The per-channel calibration written by eni_profile_save() must come back
  * from eni_profile_load(); otherwise a reloaded profile has gain 0 on every
  * channel. */
@@ -252,6 +273,7 @@ int main(void)
     test_session_lifecycle();
     test_session_meta_long_key();
     test_profile_save_load();
+    test_transfer_long_recording_with_offset();
     test_profile_load_keeps_channel_calibration();
     test_calibration_pipeline();
     test_calibration_baseline_with_offset();

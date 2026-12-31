@@ -22,14 +22,14 @@ eni_status_t eni_transfer_init(eni_transfer_t *xfer, int num_features)
 static void compute_stats(const float *features, int num_samples, int num_features,
                            float *mean, float *std, float *cov)
 {
-    /* Compute mean */
-    memset(mean, 0, sizeof(float) * (size_t)num_features);
-    for (int s = 0; s < num_samples; s++) {
-        for (int f = 0; f < num_features; f++)
-            mean[f] += features[s * num_features + f];
+    /* Compute mean. Sum in double: a float sum keeps only 24 bits, and over a
+     * long recording with an offset the mean drifts by more than the signal. */
+    for (int f = 0; f < num_features; f++) {
+        double sum = 0.0;
+        for (int s = 0; s < num_samples; s++)
+            sum += (double)features[s * num_features + f];
+        mean[f] = (float)(sum / num_samples);
     }
-    for (int f = 0; f < num_features; f++)
-        mean[f] /= (float)num_samples;
 
     /* Compute std */
     memset(std, 0, sizeof(float) * (size_t)num_features);
