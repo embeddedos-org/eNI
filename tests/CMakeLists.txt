@@ -383,6 +383,14 @@ target_link_libraries(eni_test_event_coverage PRIVATE eni_common)
 add_test(NAME eni_event_coverage_tests COMMAND eni_test_event_coverage)
 set_tests_properties(eni_event_coverage_tests PROPERTIES LABELS "unit")
 
+# xdf.c: XDF stream headers, samples, clock offsets, limits, error paths
+if(ENI_BUILD_DATA_FORMATS)
+    add_executable(eni_test_xdf test_xdf.c)
+    target_link_libraries(eni_test_xdf PRIVATE eni_common)
+    add_test(NAME eni_xdf_tests COMMAND eni_test_xdf)
+    set_tests_properties(eni_xdf_tests PROPERTIES LABELS "unit")
+endif()
+
 # policy.c: eni_policy_dump all branches, overflow, long action, null guards
 add_executable(eni_test_policy_coverage test_policy_coverage.c)
 target_link_libraries(eni_test_policy_coverage PRIVATE eni_common)
