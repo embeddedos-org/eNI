@@ -67,7 +67,7 @@ float eni_dsp_alpha_power(const eni_dsp_psd_result_t *psd);
 float eni_dsp_beta_power(const eni_dsp_psd_result_t *psd);
 float eni_dsp_gamma_power(const eni_dsp_psd_result_t *psd);
 
-/* Artifact detection */
+/* Artifact detection. A NaN sample is reported as movement with severity 1. */
 eni_dsp_artifact_t eni_dsp_artifact_detect(const float *signal, int n, float threshold);
 
 /* Epoch buffer */

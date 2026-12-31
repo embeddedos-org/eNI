@@ -155,6 +155,16 @@ static void test_artifact_muscle(void) {
     PASS("artifact_muscle");
 }
 
+static void test_artifact_nan_sample(void) {
+    float signal[256];
+    for (int i = 0; i < 256; i++) signal[i] = 10.0f * sinf((float)i * 0.1f);
+    signal[100] = NAN;
+    eni_dsp_artifact_t art = eni_dsp_artifact_detect(signal, 256, 100.0f);
+    assert(art.severity == 1.0f);
+    assert(art.movement);
+    PASS("artifact_nan_sample");
+}
+
 static void test_epoch_overflow(void) {
     eni_dsp_epoch_t epoch;
     eni_dsp_epoch_init(&epoch, 4, 256.0f);
@@ -514,6 +524,7 @@ int main(void) {
     test_gamma_band_power();
     test_artifact_no_false_positive();
     test_artifact_muscle();
+    test_artifact_nan_sample();
     test_epoch_overflow();
     test_epoch_reset_and_refill();
     test_features_zero_signal();
