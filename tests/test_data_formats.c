@@ -531,6 +531,52 @@ static void test_edf_read_annotations_complete_read_reports_no_loss(void)
     if (ok) PASS();
 }
 
+/* EDF+ allows more than one annotations signal, for example when one is too
+ * small for all the annotations of a record. Every one must be read. */
+static void test_edf_read_annotations_from_every_signal(void)
+{
+    TEST(edf_read_annotations_from_every_signal);
+    const char *path = "eni_test_two_annot_signals.edf";
+    const char *label[] = { "EDF Annotations", "EEG C3", "EDF Annotations" };
+    eni_data_header_t hdr;
+    fill_full_width_header(&hdr);
+    hdr.num_channels = 3;
+    for (int i = 0; i < 3; i++) {
+        hdr.channels[i] = hdr.channels[0];
+        strcpy(hdr.channels[i].label, label[i]);
+        hdr.channels[i].samples_per_record = 16;
+    }
+    static eni_edf_file_t edf;
+    double zeros[48] = {0};
+    assert(eni_edf_create(&edf, path, &hdr) == ENI_OK);
+    assert(eni_edf_write_record(&edf, zeros, 48) == ENI_OK);
+    /* Overwrite both annotations signals (32 bytes each) with TALs */
+    char first[32] = "+0\x14\x14\0+0.5\x14" "one\x14";
+    char second[32] = "+0\x14\x14\0+0.75\x14" "two\x14";
+    assert(fseek(edf.fp, (long)edf.data_offset, SEEK_SET) == 0);
+    assert(fwrite(first, 1, 32, edf.fp) == 32);
+    assert(fseek(edf.fp, (long)edf.data_offset + 64, SEEK_SET) == 0);
+    assert(fwrite(second, 1, 32, edf.fp) == 32);
+    assert(eni_edf_finalize(&edf) == ENI_OK);
+
+    assert(eni_edf_open(&edf, path) == ENI_OK);
+    eni_status_t rc = eni_edf_read_annotations(&edf);
+    int count = edf.annotation_count;
+    bool ok = rc == ENI_OK && count == 2 &&
+              strcmp(edf.annotations[0].text, "one") == 0 &&
+              strcmp(edf.annotations[1].text, "two") == 0 &&
+              fabs(edf.annotations[1].onset - 0.75) < 1e-9;
+    eni_edf_close(&edf);
+    remove(path);
+    if (ok) {
+        PASS();
+    } else {
+        char msg[96];
+        snprintf(msg, sizeof(msg), "read %d annotation(s) of 2 (status %d)", count, (int)rc);
+        FAIL(msg);
+    }
+}
+
 /* The parser no longer stops once the annotation table is full, so the scan
  * length is bounded by the file rather than by the table. An EDF header can
  * claim any record count, and seeking past the end of a regular file
@@ -989,6 +1035,7 @@ int main(void)
     test_edf_read_annotations_reports_table_full();
     test_edf_read_annotations_complete_read_reports_no_loss();
     test_edf_read_annotations_bounds_scan_to_file();
+    test_edf_read_annotations_from_every_signal();
     test_bdf_header_full_width_fields();
     test_annotation_system();
     test_xdf_open_sets_sample_count();

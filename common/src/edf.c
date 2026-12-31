@@ -179,19 +179,24 @@ eni_status_t eni_edf_read_record(eni_edf_file_t *edf, int64_t record_idx,
     return ENI_OK;
 }
 
+static bool is_annotations_signal(const eni_channel_info_t *ch)
+{
+    return strstr(ch->label, "Annotations") != NULL;
+}
+
 eni_status_t eni_edf_read_annotations(eni_edf_file_t *edf)
 {
-    /* Find EDF Annotations channel */
+    /* Find the first EDF Annotations channel */
     if (!edf || !edf->fp) return ENI_ERR_INVALID;
 
-    int annot_ch = -1;
+    int first_annot_ch = -1;
     for (int i = 0; i < edf->header.num_channels; i++) {
-        if (strstr(edf->header.channels[i].label, "Annotations") != NULL) {
-            annot_ch = i;
+        if (is_annotations_signal(&edf->header.channels[i])) {
+            first_annot_ch = i;
             break;
         }
     }
-    if (annot_ch < 0) return ENI_OK; /* No annotations channel */
+    if (first_annot_ch < 0) return ENI_OK; /* No annotations channel */
 
     edf->annotation_count = 0;
     edf->dropped_count = 0;
@@ -217,7 +222,11 @@ eni_status_t eni_edf_read_annotations(eni_edf_file_t *edf)
         }
     }
 
-    for (int64_t r = 0; r < num_records; r++) {
+    /* A file may have several annotations signals: read each one in turn */
+    for (int64_t r = 0; r < num_records; r++)
+    for (int annot_ch = first_annot_ch; annot_ch < edf->header.num_channels; annot_ch++) {
+        if (!is_annotations_signal(&edf->header.channels[annot_ch])) continue;
+
         int64_t offset = edf->data_offset + r * edf->record_size;
         /* Skip to annotation channel */
         for (int c = 0; c < annot_ch; c++)
