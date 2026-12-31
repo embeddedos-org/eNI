@@ -201,6 +201,21 @@ class TestMainFailClosed(unittest.TestCase):
             self.assertNotEqual(cm.exception.code, 0)
             self.assertFalse(os.path.exists(out))
 
+    def test_info_reads_the_tools_own_output(self):
+        import contextlib, io, tempfile, os
+        with tempfile.TemporaryDirectory() as d:
+            inp = os.path.join(d, "m.eni_model")
+            quantized = os.path.join(d, "m.q")
+            unused = os.path.join(d, "unused.q")
+            self._write_float_model(inp, [0.5] * 8)
+            main(["-i", inp, "-o", quantized])
+            printed = io.StringIO()
+            with contextlib.redirect_stdout(printed):
+                main(["-i", quantized, "-o", unused, "--info"])  # must not raise
+            self.assertIn("1 INT8 layer(s)", printed.getvalue())
+            self.assertIn("dense_0: 4x2 activation=1", printed.getvalue())
+            self.assertFalse(os.path.exists(unused))
+
     def test_quantizes_real_input(self):
         import tempfile, os
         weights = [0.1, -0.5, 0.9, -0.05, 0.33, 1.5, -1.2, 0.01]

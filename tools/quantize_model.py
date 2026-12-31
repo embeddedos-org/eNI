@@ -197,17 +197,18 @@ def main(argv=None):
     except (OSError, ValueError, struct.error) as e:
         _fail(f"cannot parse eNI model {args.input}: {e}")
 
-    if model["version"] == VERSION_QUANTIZED:
-        _fail(f"input {args.input} is already quantized (v2); refusing to re-quantize")
-
     layers = model["layers"]
-    print(f"  Read {len(layers)} float layer(s) from eNI model")
+    kind = "INT8" if model["version"] == VERSION_QUANTIZED else "float"
+    print(f"  Read {len(layers)} {kind} layer(s) from eNI model")
 
     if args.info:
         for layer in layers:
             print(f"    {layer['name']}: {layer['input_size']}x{layer['output_size']} "
                   f"activation={layer['activation']}")
         return
+
+    if model["version"] == VERSION_QUANTIZED:
+        _fail(f"input {args.input} is already quantized (v2); refusing to re-quantize")
 
     # Entry validation: at least one usable (non-zero) weight tensor, or the
     # output would be meaningless. Fail closed, emit nothing.
