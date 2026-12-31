@@ -254,6 +254,22 @@ if(ENI_PROVIDER_EEG AND ENI_BUILD_DSP AND ENI_BUILD_DECODER AND ENI_BUILD_STIMUL
     set_tests_properties(eni_bci_pipeline_tests PROPERTIES LABELS "integration")
 endif()
 
+# test_feature_fusion: coherence, CSP, normalisation and channel selection
+# (common/dsp). No library builds common/dsp/src, so compile the source into
+# the test.
+if(ENI_BUILD_DSP)
+    add_executable(eni_test_feature_fusion
+        test_feature_fusion.c
+        ${CMAKE_CURRENT_SOURCE_DIR}/../common/dsp/src/feature_fusion.c)
+    target_include_directories(eni_test_feature_fusion PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/../common/dsp/include)
+    if(UNIX AND NOT APPLE)
+        target_link_libraries(eni_test_feature_fusion PRIVATE m)
+    endif()
+    add_test(NAME eni_feature_fusion_tests COMMAND eni_test_feature_fusion)
+    set_tests_properties(eni_feature_fusion_tests PROPERTIES LABELS "unit")
+endif()
+
 # ============================================================
 # Phase 5: Extended Tests & Mock Infrastructure
 # ============================================================
