@@ -129,6 +129,13 @@ if(ENI_BUILD_STIMULATOR)
     set_tests_properties(eni_fw_feedback_tests PROPERTIES LABELS "unit")
 endif()
 
+# test_fw_router: framework event router rules, capacity and classification
+add_executable(eni_test_fw_router test_fw_router.c)
+target_link_libraries(eni_test_fw_router PRIVATE eni_common eni_framework)
+add_test(NAME eni_fw_router_tests COMMAND eni_test_fw_router)
+set_tests_properties(eni_fw_router_tests PROPERTIES LABELS "unit")
+eni_add_memcheck_target(eni_test_fw_router)
+
 # test_config_extended: Config loading (KV, JSON, new keys)
 add_executable(eni_test_config_extended test_config_extended.c)
 target_link_libraries(eni_test_config_extended PRIVATE eni_common)
