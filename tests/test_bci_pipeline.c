@@ -5,6 +5,9 @@
 #include <assert.h>
 #include <math.h>
 #include "eeg.h"
+#ifdef ENI_HAS_NEURALINK
+#include "neuralink.h"
+#endif
 #include "eni/dsp.h"
 #include "eni/decoder.h"
 #include "eni/feedback.h"
@@ -69,6 +72,37 @@ static void test_dsp_to_decoder(void) {
     eni_decoder_shutdown(&dec);
     PASS("dsp_to_decoder");
 }
+
+#ifdef ENI_HAS_NEURALINK
+static int g_nl_intents;
+static void count_nl_intent(const char *intent, float confidence, void *ctx) {
+    (void)intent; (void)confidence; (void)ctx;
+    g_nl_intents++;
+}
+
+/* Without a configured threshold every packet used to decode as motor_execute,
+ * and after deinit() the old on_intent callback was still called. */
+static void test_neuralink_decode_needs_init(void) {
+    eni_nl_packet_t pkt;
+    char intent[32];
+    float conf = 0.0f;
+    memset(&pkt, 0, sizeof(pkt));
+    pkt.channel_count = 1;
+    pkt.channel_data[0] = 0.01f; /* below the 0.5 default: idle */
+
+    eni_nl_config_t cfg = {0};
+    cfg.on_intent = count_nl_intent;
+    assert(eni_neuralink_init(&cfg) == 0);
+    assert(eni_neuralink_decode_intent(&pkt, intent, sizeof(intent), &conf) == 0);
+    assert(strcmp(intent, "idle") == 0);
+    assert(g_nl_intents == 1);
+
+    eni_neuralink_deinit();
+    assert(eni_neuralink_decode_intent(&pkt, intent, sizeof(intent), &conf) == -1);
+    assert(g_nl_intents == 1);
+    PASS("neuralink_decode_needs_init");
+}
+#endif
 
 static void test_decoder_to_feedback(void) {
     /* Setup stimulator */
@@ -542,6 +576,9 @@ int main(void) {
     printf("=== ENI BCI Pipeline Integration Tests ===\n");
     test_eeg_to_dsp();
     test_dsp_to_decoder();
+#ifdef ENI_HAS_NEURALINK
+    test_neuralink_decode_needs_init();
+#endif
     test_decoder_to_feedback();
     test_feedback_nan_confidence_not_triggered();
     test_full_pipeline();
