@@ -121,6 +121,50 @@ static void test_bus_pop_wait_signal(void)
     PASS();
 }
 
+/* ── Test: pop_wait timeout covers the whole call ── */
+static void *wake_without_event_thread(void *arg)
+{
+    /* What the waiter sees when another consumer takes the event first: it
+     * is woken and the bus is empty. Signalling directly makes that happen
+     * every time instead of depending on which thread is faster. */
+    eni_fw_stream_bus_t *bus = (eni_fw_stream_bus_t *)arg;
+    for (int i = 0; i < 40; i++) {
+        eni_platform_sleep_ms(25);
+        eni_mutex_lock(&bus->lock);
+        eni_condvar_signal(&bus->not_empty);
+        eni_mutex_unlock(&bus->lock);
+    }
+    return NULL;
+}
+
+static void test_bus_pop_wait_total_timeout(void)
+{
+    TEST(stream_bus_pop_wait_total_timeout);
+    eni_fw_stream_bus_t bus;
+    eni_fw_stream_bus_init(&bus);
+    eni_thread_t thr;
+    if (eni_thread_create(&thr, wake_without_event_thread, &bus) != ENI_OK) {
+        FAIL("thread create failed"); eni_fw_stream_bus_destroy(&bus); return;
+    }
+
+    /* Woken every 25 ms for 1 s, with nothing to take: a 100 ms wait must
+     * still end after about 100 ms. */
+    eni_event_t ev;
+    uint64_t start = eni_platform_monotonic_ms();
+    eni_status_t rc = eni_fw_stream_bus_pop_wait(&bus, &ev, 100);
+    uint64_t elapsed = eni_platform_monotonic_ms() - start;
+
+    eni_thread_join(&thr, NULL);
+    eni_fw_stream_bus_destroy(&bus);
+    if (rc != ENI_ERR_TIMEOUT) { FAIL("should time out"); return; }
+    if (elapsed >= 800) {
+        printf("waited %llu ms ", (unsigned long long)elapsed);
+        FAIL("100 ms timeout was restarted by wakeups");
+        return;
+    }
+    PASS();
+}
+
 /* ── Test: pending count ── */
 static void test_bus_pending(void)
 {
@@ -457,6 +501,7 @@ int main(void)
     test_bus_pop_empty();
     test_bus_pop_wait_timeout();
     test_bus_pop_wait_signal();
+    test_bus_pop_wait_total_timeout();
     test_bus_pending();
     test_bus_stats();
     test_bus_uninit_ops();

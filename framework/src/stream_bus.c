@@ -73,10 +73,20 @@ eni_status_t eni_fw_stream_bus_pop_wait(eni_fw_stream_bus_t *bus, eni_event_t *e
 {
     if (!bus || !bus->initialized || !ev) return ENI_ERR_INVALID;
 
+    uint64_t start_ms = eni_platform_monotonic_ms();
+
     eni_mutex_lock(&bus->lock);
 
     while (bus->count == 0) {
-        eni_status_t rc = eni_condvar_timedwait(&bus->not_empty, &bus->lock, timeout_ms);
+        /* Another consumer can take the event this call was woken for. Wait
+         * only for what is left of timeout_ms, not for all of it again. */
+        uint64_t waited_ms = eni_platform_monotonic_ms() - start_ms;
+        if (waited_ms >= timeout_ms) {
+            eni_mutex_unlock(&bus->lock);
+            return ENI_ERR_TIMEOUT;
+        }
+        eni_status_t rc = eni_condvar_timedwait(&bus->not_empty, &bus->lock,
+                                                timeout_ms - (uint32_t)waited_ms);
         if (rc == ENI_ERR_TIMEOUT) {
             eni_mutex_unlock(&bus->lock);
             return ENI_ERR_TIMEOUT;
