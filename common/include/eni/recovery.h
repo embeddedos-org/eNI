@@ -19,6 +19,7 @@ typedef struct {
     int      current_retries;
     uint32_t current_delay_ms;
     bool     jitter;
+    uint32_t jitter_offset; /* set by init; differs between processes */
 } eni_recovery_t;
 
 typedef eni_status_t (*eni_connect_func_t)(void *ctx);

@@ -140,6 +140,26 @@ static void test_jitter_disperses_at_cap(void)
     PASS("jitter_disperses_at_cap");
 }
 
+/* Two clients that see the same rand() sequence, as two processes do when
+ * neither calls srand(), must not wait for the same times. */
+static void test_jitter_differs_with_equal_rand(void)
+{
+    eni_recovery_t rec[2];
+    uint32_t delay[2][8];
+    for (int c = 0; c < 2; c++) {
+        srand(1);
+        eni_recovery_init(&rec[c], 8, 10000, 10000000);
+        for (int i = 0; i < 8; i++) {
+            assert(eni_recovery_should_retry(&rec[c]));
+            delay[c][i] = eni_recovery_get_delay_ms(&rec[c]);
+        }
+    }
+    int same = 0;
+    for (int i = 0; i < 8; i++) same += delay[0][i] == delay[1][i];
+    assert(same < 8);
+    PASS("jitter_differs_with_equal_rand");
+}
+
 /* Delays near UINT32_MAX must not wrap. The doubling and the jitter addition
  * were both done in uint32_t, and a wrapped value lands below the cap, so the
  * clamp did not catch it and a long backoff became a very short one. */
@@ -178,6 +198,7 @@ int main(void)
     test_schedule_without_jitter();
     test_jitter_still_applied();
     test_jitter_disperses_at_cap();
+    test_jitter_differs_with_equal_rand();
     test_large_delays_do_not_wrap();
     printf("=== %d tests passed ===\n", passed);
     return 0;

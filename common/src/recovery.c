@@ -16,6 +16,12 @@ void eni_recovery_init(eni_recovery_t *rec, int max_retries,
     rec->current_retries = 0;
     rec->current_delay_ms = base_delay_ms;
     rec->jitter = true;
+
+    /* rand() gives the same numbers in every process unless the program calls
+     * srand(), so on its own it would keep the clients in lockstep. Shift it
+     * by a value that depends on when and where this one was started. */
+    eni_timestamp_t now = eni_timestamp_now();
+    rec->jitter_offset = (now.nsec ^ (uint32_t)now.sec ^ (uint32_t)(uintptr_t)rec) * 2654435761u;
 }
 
 bool eni_recovery_should_retry(eni_recovery_t *rec)
@@ -59,7 +65,7 @@ bool eni_recovery_should_retry(eni_recovery_t *rec)
         uint64_t spread = delay / 4 + 1;
         if (spread > (uint64_t)RAND_MAX + 1)
             spread = (uint64_t)RAND_MAX + 1;
-        uint64_t jitter = (uint64_t)rand() % spread;
+        uint64_t jitter = ((uint64_t)rand() + rec->jitter_offset) % spread;
 
         if (delay >= rec->max_delay_ms) {
             delay -= jitter;            /* jitter <= delay/4, so no underflow */
