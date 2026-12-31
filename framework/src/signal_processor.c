@@ -228,13 +228,24 @@ eni_status_t eni_fw_signal_processor_process_multi(eni_fw_signal_processor_t *sp
         return ENI_ERR_INVALID;
 
     eni_status_t last_rc = ENI_ERR_TIMEOUT;
+    bool has_features[ENI_FW_SP_MAX_CHANNELS] = { false };
 
     for (int frame = 0; frame < num_frames; frame++) {
         for (int ch = 0; ch < sp->num_channels; ch++) {
             float sample = interleaved_samples[frame * sp->num_channels + ch];
             eni_status_t rc = eni_fw_signal_processor_process(
                 sp, &sample, 1, ch, &features_out[ch]);
-            if (rc == ENI_OK) last_rc = ENI_OK;
+            if (rc == ENI_OK) {
+                has_features[ch] = true;
+                last_rc = ENI_OK;
+            } else if (rc != ENI_ERR_TIMEOUT) {
+                /* Rejected epoch: do not leave the caller with whatever was
+                 * in features_out[ch] before, and report it unless another
+                 * channel has features. */
+                if (!has_features[ch])
+                    memset(&features_out[ch], 0, sizeof(features_out[ch]));
+                if (last_rc != ENI_OK) last_rc = rc;
+            }
         }
     }
 
