@@ -505,6 +505,17 @@ if(ENI_BUILD_SESSION)
     )
 endif()
 
+# test_fw_signal_processor: framework signal processor config, lifecycle and features
+if(ENI_BUILD_DSP)
+    add_executable(eni_test_fw_signal_processor test_fw_signal_processor.c)
+    target_link_libraries(eni_test_fw_signal_processor PRIVATE eni_common eni_framework)
+    if(UNIX AND NOT APPLE)
+        target_link_libraries(eni_test_fw_signal_processor PRIVATE m)
+    endif()
+    add_test(NAME eni_fw_signal_processor_tests COMMAND eni_test_fw_signal_processor)
+    set_tests_properties(eni_fw_signal_processor_tests PROPERTIES LABELS "unit")
+endif()
+
 # ============================================================
 # CLI end-to-end: neural intent -> tool -> simulated effector
 # ============================================================
