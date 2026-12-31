@@ -520,6 +520,11 @@ if(ENI_BUILD_SESSION)
     endif()
     add_test(NAME eni_session_calibration_tests COMMAND eni_test_session_calibration)
     set_tests_properties(eni_session_calibration_tests PROPERTIES LABELS "unit")
+
+    add_executable(eni_test_session_callback test_session_callback.c)
+    target_link_libraries(eni_test_session_callback PRIVATE eni_common eni_platform)
+    add_test(NAME eni_session_callback_tests COMMAND eni_test_session_callback)
+    set_tests_properties(eni_session_callback_tests PROPERTIES LABELS "unit" TIMEOUT 30)
 endif()
 
 # ============================================================
