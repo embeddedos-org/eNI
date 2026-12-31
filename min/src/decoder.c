@@ -23,8 +23,7 @@ eni_status_t eni_min_decoder_process(eni_min_decoder_t *dec,
     if (st != ENI_OK) return st;
     if (result.count <= 0 || result.best_idx < 0) return ENI_ERR_NOT_FOUND;
 
-    memset(intent_ev, 0, sizeof(*intent_ev));
-    intent_ev->type = ENI_EVENT_INTENT;
+    eni_event_init(intent_ev, ENI_EVENT_INTENT, "min.decoder");
     strncpy(intent_ev->payload.intent.name,
             result.intents[result.best_idx].name, ENI_EVENT_INTENT_MAX - 1);
     intent_ev->payload.intent.confidence = result.intents[result.best_idx].confidence;

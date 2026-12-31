@@ -9,6 +9,12 @@
 #include "eni_min/filter.h"
 #include "eni_min/mapper.h"
 #include "eni_min/normalizer.h"
+#ifdef ENI_HAS_DSP
+#include "eni_min/signal_processor.h"
+#endif
+#ifdef ENI_HAS_DECODER
+#include "eni_min/decoder.h"
+#endif
 
 static int tests_run    = 0;
 static int tests_passed = 0;
@@ -132,6 +138,68 @@ static void test_mapper_resolve_unknown(void)
     PASS();
 }
 
+/* ── Emitted event tests ────────────────────────────────────── */
+
+#if defined(ENI_HAS_DSP) || defined(ENI_HAS_DECODER)
+/* Every event needs what eni_event_init() sets, whoever emits it. */
+static const char *missing_header_field(const eni_event_t *ev)
+{
+    if (ev->id == 0)             return "event has no id";
+    if (ev->version == 0)        return "event has no version";
+    if (ev->source[0] == '\0')   return "event has no source";
+    if (ev->timestamp.sec == 0)  return "event has no timestamp";
+    return NULL;
+}
+#endif
+
+#ifdef ENI_HAS_DSP
+static void test_signal_processor_event_header(void)
+{
+    TEST(signal_processor_event_header);
+    static eni_min_signal_processor_t sp;
+    if (eni_min_signal_processor_init(&sp, 64, 256, 100.0f) != ENI_OK) { FAIL("init failed"); return; }
+
+    eni_event_t raw, features;
+    float sample = 1.0f;
+    eni_event_init(&raw, ENI_EVENT_RAW, "test");
+    eni_event_set_raw(&raw, (const uint8_t *)&sample, sizeof(sample));
+
+    eni_status_t st = ENI_ERR_TIMEOUT;
+    for (int i = 0; i < 64; i++) st = eni_min_signal_processor_process(&sp, &raw, &features);
+    if (st != ENI_OK) { FAIL("a full epoch should give features"); return; }
+
+    const char *missing = missing_header_field(&features);
+    if (missing) { FAIL(missing); return; }
+    if (features.timestamp.sec != raw.timestamp.sec || features.timestamp.nsec != raw.timestamp.nsec) {
+        FAIL("features should keep the time of the last sample"); return;
+    }
+    PASS();
+}
+#endif
+
+#ifdef ENI_HAS_DECODER
+static void test_decoder_event_header(void)
+{
+    TEST(decoder_event_header);
+    eni_min_decoder_t dec;
+    eni_decoder_config_t cfg;
+    memset(&cfg, 0, sizeof(cfg));
+    if (eni_min_decoder_init(&dec, &eni_decoder_energy_ops, &cfg) != ENI_OK) { FAIL("init failed"); return; }
+
+    eni_dsp_features_t features;
+    memset(&features, 0, sizeof(features));
+    eni_event_t intent;
+    eni_status_t st = eni_min_decoder_process(&dec, &features, &intent);
+    eni_min_decoder_shutdown(&dec);
+    if (st != ENI_OK) { FAIL("decode failed"); return; }
+
+    const char *missing = missing_header_field(&intent);
+    if (missing) { FAIL(missing); return; }
+    if (strcmp(intent.payload.intent.name, "idle") != 0) { FAIL("wrong intent"); return; }
+    PASS();
+}
+#endif
+
 /* ── Normalizer tests ───────────────────────────────────────── */
 
 static void test_normalizer_passthrough(void)
@@ -168,6 +236,12 @@ int main(void)
     test_filter_reject_nan_confidence();
     test_mapper_add_and_resolve();
     test_mapper_resolve_unknown();
+#ifdef ENI_HAS_DSP
+    test_signal_processor_event_header();
+#endif
+#ifdef ENI_HAS_DECODER
+    test_decoder_event_header();
+#endif
     test_normalizer_passthrough();
 
     printf("\nResults: %d/%d passed\n", tests_passed, tests_run);
