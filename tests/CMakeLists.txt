@@ -106,6 +106,17 @@ if(ENI_PROVIDER_EEG)
     set_tests_properties(eni_provider_eeg_tests PROPERTIES LABELS "unit")
 endif()
 
+# test_hal: HAL registry, dispatch and stub backend. No library builds
+# common/hal/src, so the sources are compiled into the test.
+add_executable(eni_test_hal
+    test_hal.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/../common/hal/src/hal.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/../common/hal/src/hal_stub.c)
+target_include_directories(eni_test_hal PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/../common/hal/include)
+add_test(NAME eni_hal_tests COMMAND eni_test_hal)
+set_tests_properties(eni_hal_tests PROPERTIES LABELS "unit")
+
 # ============================================================
 # Coverage Improvement Tests
 # ============================================================
