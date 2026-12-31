@@ -1,40 +1,15 @@
-"""eNI Core — ctypes bindings for libeni_common."""
+"""eNI Core — pure-Python SDK.
 
-import ctypes
-import ctypes.util
+ENIProvider produces synthetic EEG data; it does not bind the C library.
+The C provider API (eni_provider_poll(eni_provider_t *, eni_event_t *)) needs
+ctypes mirrors of eni_provider_t and eni_event_t and a shared libeni_common,
+which the default CMake build does not produce (it builds static libraries).
+"""
+
 import os
-import platform
 import time
-from pathlib import Path
 
 import numpy as np
-
-
-def _find_library():
-    """Locate the eNI shared library."""
-    search_paths = [
-        Path(__file__).parent.parent.parent.parent / "build" / "common",
-        Path(__file__).parent.parent.parent.parent / "build" / "release" / "common",
-        Path("/usr/local/lib"),
-        Path("/usr/lib"),
-    ]
-
-    lib_name = {
-        "Linux": "libeni_common.so",
-        "Darwin": "libeni_common.dylib",
-        "Windows": "eni_common.dll",
-    }.get(platform.system(), "libeni_common.so")
-
-    for p in search_paths:
-        lib_path = p / lib_name
-        if lib_path.exists():
-            return str(lib_path)
-
-    found = ctypes.util.find_library("eni_common")
-    if found:
-        return found
-
-    return None
 
 
 class ENIError(Exception):
@@ -57,27 +32,13 @@ EEG_BANDS = {
 
 
 class ENIProvider:
-    """RAII wrapper for an eNI neural input provider."""
+    """Synthetic neural input provider (no native library is used)."""
 
     def __init__(self, provider_type="simulator"):
-        self._lib = None
         self._provider_type = provider_type
         self._connected = False
         self._num_channels = 64
         self._sample_rate = 256
-
-        # Try to load the native library
-        try:
-            self._lib = self._load_lib()
-        except ENIError:
-            self._lib = None  # Fall back to synthetic data
-
-    @staticmethod
-    def _load_lib():
-        path = _find_library()
-        if path is None:
-            raise ENIError("Cannot find libeni_common. Build the project first.")
-        return ctypes.CDLL(path)
 
     def connect(self):
         """Connect to the provider."""
@@ -91,37 +52,14 @@ class ENIProvider:
     def poll(self):
         """Poll for a neural data packet.
 
-        If the native C library is available, reads samples via ctypes.
-        Otherwise, generates synthetic test data (sine waves at known
-        frequencies across channels) for development/testing.
+        Generates synthetic test data (sine waves at EEG band centre
+        frequencies plus noise) for development and testing. No hardware or
+        native library is read.
         """
         if not self._connected:
             raise ENIError("Provider not connected")
 
         timestamp = time.time()
-
-        if self._lib is not None:
-            # Read from native C library via ctypes
-            try:
-                c_samples = (ctypes.c_float * self._num_channels)()
-                c_num_ch = ctypes.c_uint32(0)
-                c_ts = ctypes.c_uint64(0)
-
-                ret = self._lib.eni_provider_poll(
-                    ctypes.byref(c_samples),
-                    ctypes.byref(c_num_ch),
-                    ctypes.byref(c_ts),
-                )
-                if ret == ENI_OK:
-                    n = min(c_num_ch.value, self._num_channels)
-                    samples = [c_samples[i] for i in range(n)]
-                    return {
-                        "samples": samples,
-                        "num_channels": n,
-                        "timestamp": c_ts.value,
-                    }
-            except (OSError, AttributeError):
-                pass  # Fall through to synthetic data
 
         # Generate synthetic test data: sum of sine waves at EEG band
         # center frequencies with decreasing amplitude per channel.

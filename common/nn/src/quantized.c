@@ -95,6 +95,9 @@ int eni_quant_conv1d(const eni_quant_tensor_t *input,
     if (wC_in != C_in) return -2;
     if (K > ENI_QUANT_MAX_KERNEL) return -2;
     if (C_out > ENI_QUANT_MAX_CHANNELS) return -2;
+    /* A kernel wider than the padded input has no output position, and
+     * W_in + 2 * padding - K would wrap below. */
+    if (W_in + 2 * padding < K) return -2;
 
     uint32_t W_out = (W_in + 2 * padding - K) / stride + 1;
     if (C_out * W_out > ENI_QUANT_MAX_SIZE) return -2;

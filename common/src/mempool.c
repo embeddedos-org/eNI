@@ -62,9 +62,13 @@ void eni_mempool_free(eni_mempool_t *pool, void *ptr)
 {
     if (!pool || !pool->initialized || !ptr) return;
 
-    /* Validate pointer is within buffer */
+    /* Validate pointer is the start of one of the pool's blocks. A pointer
+     * into the middle of a block, or into the slack after the last block,
+     * would otherwise be pushed on the free list and handed out by a later
+     * alloc as a block that overlaps others or runs past the buffer. */
     uint8_t *p = (uint8_t *)ptr;
-    if (p < pool->base || p >= pool->base + pool->buffer_size) return;
+    if (p < pool->base || p >= pool->base + pool->num_blocks * pool->block_size) return;
+    if ((size_t)(p - pool->base) % pool->block_size != 0) return;
 
     eni_mutex_lock(&pool->lock);
 

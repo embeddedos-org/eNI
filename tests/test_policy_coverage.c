@@ -222,6 +222,43 @@ static void test_policy_long_action(void)
     PASS();
 }
 
+/* ---------- long action name: rule applies to the action it was added for -- */
+
+static void test_policy_long_action_deny_enforced(void)
+{
+    TEST(policy_long_action_deny_enforced);
+    eni_policy_engine_t eng;
+    eni_policy_init(&eng);
+
+    char long_action[ENI_POLICY_ACTION_MAX + 32];
+    memset(long_action, 'X', sizeof(long_action) - 1);
+    long_action[sizeof(long_action) - 1] = '\0';
+
+    eni_status_t st = eni_policy_add_rule(&eng, long_action, ENI_POLICY_DENY, ENI_ACTION_RESTRICTED);
+    if (st != ENI_OK) { FAIL("add_rule failed"); return; }
+
+    /* default is allow: the deny rule must still win for its own action */
+    eni_policy_verdict_t v = eni_policy_evaluate(&eng, long_action);
+    if (v != ENI_POLICY_DENY) { FAIL("expected DENY for the long action"); return; }
+
+    /* a short action is still matched exactly, not by prefix */
+    eni_policy_add_rule(&eng, "ui.click", ENI_POLICY_DENY, ENI_ACTION_SAFE);
+    v = eni_policy_evaluate(&eng, "ui.click.extra");
+    if (v != ENI_POLICY_ALLOW) { FAIL("expected ALLOW for a different short action"); return; }
+
+    /* a truncated ALLOW rule must not grant another long action that
+     * shares its stored prefix on a default-deny engine */
+    eni_policy_engine_t deny_eng;
+    eni_policy_init(&deny_eng);
+    eni_policy_set_default_deny(&deny_eng, true);
+    long_action[ENI_POLICY_ACTION_MAX + 5] = 'A';
+    eni_policy_add_rule(&deny_eng, long_action, ENI_POLICY_ALLOW, ENI_ACTION_SAFE);
+    long_action[ENI_POLICY_ACTION_MAX + 5] = 'B';
+    v = eni_policy_evaluate(&deny_eng, long_action);
+    if (v != ENI_POLICY_DENY) { FAIL("expected DENY: a truncated ALLOW rule granted a different long action"); return; }
+    PASS();
+}
+
 /* ---------- evaluate: known action (exercises strcmp match → return verdict) -- */
 
 static void test_policy_evaluate_known_action(void)
@@ -305,6 +342,7 @@ int main(void)
 
     /* Long action truncation */
     test_policy_long_action();
+    test_policy_long_action_deny_enforced();
 
     /* Evaluate behavior */
     test_policy_evaluate_known_action();

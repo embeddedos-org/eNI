@@ -4,6 +4,7 @@
 
 #include <stdio.h>
 #include <string.h>
+#include <math.h>
 #include "eni/common.h"
 #include "eni_min/filter.h"
 #include "eni_min/mapper.h"
@@ -66,6 +67,22 @@ static void test_filter_reject_low_confidence(void)
     ev.payload.intent.confidence = 0.30f;
 
     if (eni_min_filter_accept(&filter, &ev)) { FAIL("should reject low confidence"); return; }
+    PASS();
+}
+
+static void test_filter_reject_nan_confidence(void)
+{
+    TEST(filter_reject_nan_confidence);
+    eni_min_filter_t filter;
+    eni_min_filter_init(&filter, 0.80f, 100);
+
+    eni_event_t ev;
+    memset(&ev, 0, sizeof(ev));
+    ev.type = ENI_EVENT_INTENT;
+    strncpy(ev.payload.intent.name, "nan_conf", ENI_EVENT_INTENT_MAX - 1);
+    ev.payload.intent.confidence = NAN;
+
+    if (eni_min_filter_accept(&filter, &ev)) { FAIL("should reject NaN confidence"); return; }
     PASS();
 }
 
@@ -148,6 +165,7 @@ int main(void)
     test_filter_init();
     test_filter_accept_high_confidence();
     test_filter_reject_low_confidence();
+    test_filter_reject_nan_confidence();
     test_mapper_add_and_resolve();
     test_mapper_resolve_unknown();
     test_normalizer_passthrough();

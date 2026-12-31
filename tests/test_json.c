@@ -68,6 +68,32 @@ static void test_parse_array(void)
     PASS();
 }
 
+/* A number is parsed from the run of number characters, and all of it must
+ * be a number: "1-2" is not 1, "1.2.3" is not 1.2, and a lone "-" is not 0.
+ * Well-formed numbers, exponents included, still parse. */
+static void test_parse_rejects_malformed_number(void)
+{
+    TEST(json_parse_rejects_malformed_number);
+    const char *bad[3] = {"{\"a\": 1-2}", "{\"a\": 1.2.3}", "{\"a\": -}"};
+    eni_json_value_t root;
+    for (int i = 0; i < 3; i++) {
+        eni_status_t rc = eni_json_parse(bad[i], &root);
+        double a = eni_json_get_number(&root, "a", 0.0);
+        eni_json_free(&root);
+        if (rc == ENI_OK) {
+            char msg[96];
+            snprintf(msg, sizeof(msg), "%s accepted as a = %g", bad[i], a);
+            FAIL(msg);
+            return;
+        }
+    }
+    eni_status_t rc = eni_json_parse("{\"a\": -1.5e+3}", &root);
+    double a = eni_json_get_number(&root, "a", 0.0);
+    eni_json_free(&root);
+    if (rc != ENI_OK || a != -1500.0) { FAIL("-1.5e+3 not parsed"); return; }
+    PASS();
+}
+
 static void test_parse_null(void)
 {
     TEST(json_parse_null);
@@ -153,6 +179,7 @@ int main(void)
     test_parse_object();
     test_parse_nested();
     test_parse_array();
+    test_parse_rejects_malformed_number();
     test_parse_null();
     test_parse_escape();
     test_parse_unicode_escape();
