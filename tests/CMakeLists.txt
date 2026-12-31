@@ -188,6 +188,21 @@ if(ENI_BUILD_STIMULATOR)
     set_tests_properties(eni_stim_safety_coverage_tests PROPERTIES LABELS "unit")
 endif()
 
+# test_online_learning: online-learning model (common/nn). No library builds
+# common/nn/src, so compile the source into the test.
+if(ENI_BUILD_NN)
+    add_executable(eni_test_online_learning
+        test_online_learning.c
+        ${CMAKE_CURRENT_SOURCE_DIR}/../common/nn/src/online_learning.c)
+    target_include_directories(eni_test_online_learning PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/../common/nn/include)
+    if(UNIX AND NOT APPLE)
+        target_link_libraries(eni_test_online_learning PRIVATE m)
+    endif()
+    add_test(NAME eni_online_learning_tests COMMAND eni_test_online_learning)
+    set_tests_properties(eni_online_learning_tests PROPERTIES LABELS "unit")
+endif()
+
 # test_platform_extended: Platform threading, condvar, atomics
 add_executable(eni_test_platform_extended test_platform_extended.c)
 target_link_libraries(eni_test_platform_extended PRIVATE eni_common eni_platform)
