@@ -140,6 +140,24 @@ eni_status_t eni_fw_signal_processor_add_filter(eni_fw_signal_processor_t *sp,
           cfg->high_hz < (float)sp->sample_rate / 2.0f))
         return ENI_ERR_INVALID;
 
+    /* The others use one frequency: a notch low_hz, below Nyquist, a
+     * high-pass low_hz and a low-pass high_hz. Without it the coefficients
+     * are NaN or zero and every sample is lost. */
+    if (cfg->type == ENI_FW_FILTER_NOTCH &&
+        !(cfg->low_hz > 0.0f && cfg->low_hz < (float)sp->sample_rate / 2.0f))
+        return ENI_ERR_INVALID;
+    if (cfg->type == ENI_FW_FILTER_HIGHPASS &&
+        !(cfg->low_hz > 0.0f && isfinite(cfg->low_hz)))
+        return ENI_ERR_INVALID;
+    if (cfg->type == ENI_FW_FILTER_LOWPASS &&
+        !(cfg->high_hz > 0.0f && isfinite(cfg->high_hz)))
+        return ENI_ERR_INVALID;
+
+    /* There is no way to pass coefficients for a custom filter, so it would
+     * be added and then do nothing. */
+    if (cfg->type == ENI_FW_FILTER_CUSTOM)
+        return ENI_ERR_UNSUPPORTED;
+
     eni_mutex_lock(&sp->lock);
 
     if (sp->filter_count >= ENI_FW_SP_MAX_FILTERS) {

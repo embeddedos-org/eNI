@@ -15,11 +15,11 @@ extern "C" {
 #define ENI_FW_SP_MAX_FILTERS   16
 
 typedef enum {
-    ENI_FW_FILTER_BANDPASS,
-    ENI_FW_FILTER_NOTCH,
-    ENI_FW_FILTER_LOWPASS,
-    ENI_FW_FILTER_HIGHPASS,
-    ENI_FW_FILTER_CUSTOM,
+    ENI_FW_FILTER_BANDPASS,  /* low_hz to high_hz */
+    ENI_FW_FILTER_NOTCH,     /* removes low_hz */
+    ENI_FW_FILTER_LOWPASS,   /* below high_hz */
+    ENI_FW_FILTER_HIGHPASS,  /* above low_hz */
+    ENI_FW_FILTER_CUSTOM,    /* not supported yet */
 } eni_fw_filter_type_t;
 
 typedef struct {
