@@ -74,6 +74,10 @@ eni_status_t eni_calibration_start_baseline(eni_calibration_t *cal)
     eni_mutex_lock(&cal->lock);
     cal->stage = ENI_CAL_BASELINE;
     cal->baseline_samples = 0;
+    /* A new baseline replaces the thresholds that earlier trials tested */
+    cal->validation_trials = 0;
+    cal->validation_correct = 0;
+    cal->validation_accuracy = 0.0f;
     memset(cal->baseline_sum, 0, sizeof(cal->baseline_sum));
     memset(cal->baseline_sum_sq, 0, sizeof(cal->baseline_sum_sq));
     notify_progress(cal, 0.0f);
@@ -156,6 +160,7 @@ eni_status_t eni_calibration_start_validation(eni_calibration_t *cal)
     if (!cal || !cal->initialized) return ENI_ERR_INVALID;
     eni_mutex_lock(&cal->lock);
     cal->stage = ENI_CAL_VALIDATION;
+    cal->validation_accuracy = 0.0f;
     cal->validation_trials = 0;
     cal->validation_correct = 0;
     notify_progress(cal, 0.0f);
