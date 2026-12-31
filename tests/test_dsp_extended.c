@@ -9,7 +9,20 @@
 #include "eni/dsp.h"
 
 static int passed = 0;
+static int failed = 0;
 #define PASS(name) do { printf("[PASS] %s\n", name); passed++; } while(0)
+
+/* The tests below the original ones use CHECK, not assert: it is evaluated in
+ * every build type (assert vanishes under NDEBUG) and records a failure that
+ * main turns into a non-zero exit. */
+#define CHECK(cond) \
+    do { \
+        if (!(cond)) { \
+            printf("[FAIL] %s:%d: %s\n", __FILE__, __LINE__, #cond); \
+            failed++; \
+            return; \
+        } \
+    } while (0)
 
 #ifndef M_PI
 #define M_PI 3.14159265358979323846
@@ -216,6 +229,279 @@ static void test_band_power_custom_range(void) {
     PASS("band_power_custom_range");
 }
 
+/* ---- Artifact detection: each flag, its threshold, the severity ---- */
+
+static int art_is(eni_dsp_artifact_t a, bool blink, bool muscle, bool movement) {
+    return a.eye_blink == blink && a.muscle == muscle && a.movement == movement;
+}
+
+static void test_artifact_args(void) {
+    float s[4] = { 1000.0f, -1000.0f, 1000.0f, -1000.0f };
+    eni_dsp_artifact_t a = eni_dsp_artifact_detect(NULL, 4, 10.0f);
+    CHECK(art_is(a, false, false, false) && a.severity == 0.0f);
+    a = eni_dsp_artifact_detect(s, 0, 10.0f);
+    CHECK(art_is(a, false, false, false) && a.severity == 0.0f);
+    a = eni_dsp_artifact_detect(s, -3, 10.0f);
+    CHECK(art_is(a, false, false, false) && a.severity == 0.0f);
+    PASS("artifact_args");
+}
+
+/* threshold 10: blink above 30 (amplitude), muscle above 20 (sample-to-sample
+ * step), movement above 50 (amplitude); each comparison is strict. */
+static void test_artifact_thresholds(void) {
+    eni_dsp_artifact_t a;
+
+    float at_blink[1] = { 30.0f }, over_blink[1] = { 30.5f }, neg_blink[1] = { -30.5f };
+    a = eni_dsp_artifact_detect(at_blink, 1, 10.0f);
+    CHECK(art_is(a, false, false, false) && a.severity == 0.0f);
+    a = eni_dsp_artifact_detect(over_blink, 1, 10.0f);
+    CHECK(art_is(a, true, false, false));
+    CHECK(fabsf(a.severity - 0.4f) < 1e-6f);
+    a = eni_dsp_artifact_detect(neg_blink, 1, 10.0f);   /* |amplitude| */
+    CHECK(art_is(a, true, false, false));
+
+    /* Muscle alone: a step of 22 with amplitude 11 */
+    float at_muscle[2] = { -10.0f, 10.0f }, over_muscle[2] = { -11.0f, 11.0f };
+    a = eni_dsp_artifact_detect(at_muscle, 2, 10.0f);
+    CHECK(art_is(a, false, false, false));
+    a = eni_dsp_artifact_detect(over_muscle, 2, 10.0f);
+    CHECK(art_is(a, false, true, false));
+    CHECK(fabsf(a.severity - 0.3f) < 1e-6f);
+
+    /* Movement implies blink: 50 is blink only, 51 both */
+    float at_move[1] = { 50.0f }, over_move[1] = { 51.0f };
+    a = eni_dsp_artifact_detect(at_move, 1, 10.0f);
+    CHECK(art_is(a, true, false, false));
+    a = eni_dsp_artifact_detect(over_move, 1, 10.0f);
+    CHECK(art_is(a, true, false, true));
+    CHECK(fabsf(a.severity - 0.7f) < 1e-6f);
+
+    /* All three: the severity adds up to 1 and goes no higher */
+    float all[2] = { 0.0f, 60.0f };
+    a = eni_dsp_artifact_detect(all, 2, 10.0f);
+    CHECK(art_is(a, true, true, true));
+    CHECK(fabsf(a.severity - 1.0f) < 1e-6f && a.severity <= 1.0f);
+    PASS("artifact_thresholds");
+}
+
+/* Every one of the n samples is looked at, and none after them. */
+static void test_artifact_sample_range(void) {
+    float s[16];
+    memset(s, 0, sizeof(s));
+    s[15] = 31.0f;
+    CHECK(eni_dsp_artifact_detect(s, 16, 10.0f).eye_blink);
+    CHECK(!eni_dsp_artifact_detect(s, 15, 10.0f).eye_blink);
+    /* A single sample has no step, however large it is */
+    CHECK(!eni_dsp_artifact_detect(&s[15], 1, 10.0f).muscle);
+    /* The step into the last sample counts */
+    float r[16];
+    for (int i = 0; i < 16; i++) r[i] = 1.0f;
+    r[15] = -20.0f;
+    eni_dsp_artifact_t a = eni_dsp_artifact_detect(r, 16, 10.0f);
+    CHECK(art_is(a, false, true, false));
+    /* The largest step wins, not the last one */
+    float t[4] = { 0.0f, 25.0f, 24.0f, 23.0f };
+    CHECK(eni_dsp_artifact_detect(t, 4, 10.0f).muscle);
+    PASS("artifact_sample_range");
+}
+
+/* ---- Epoch buffer ---- */
+
+static void test_epoch_init_and_clamp(void) {
+    eni_dsp_epoch_t ep;
+    eni_dsp_epoch_init(NULL, 8, 250.0f);   /* no crash */
+
+    memset(&ep, 0x5a, sizeof(ep));
+    eni_dsp_epoch_init(&ep, 8, 250.0f);
+    CHECK(ep.capacity == 8 && ep.count == 0 && ep.sample_rate == 250.0f);
+    CHECK(ep.samples[0] == 0.0f && ep.samples[ENI_DSP_MAX_FFT_SIZE - 1] == 0.0f);
+
+    /* Capacity is clamped to the buffer */
+    eni_dsp_epoch_init(&ep, ENI_DSP_MAX_FFT_SIZE + 100, 500.0f);
+    CHECK(ep.capacity == ENI_DSP_MAX_FFT_SIZE);
+    for (int i = 0; i < ENI_DSP_MAX_FFT_SIZE + 100; i++) eni_dsp_epoch_push(&ep, (float)i);
+    CHECK(ep.count == ENI_DSP_MAX_FFT_SIZE);
+    CHECK(ep.samples[ENI_DSP_MAX_FFT_SIZE - 1] == (float)(ENI_DSP_MAX_FFT_SIZE - 1));
+    CHECK(eni_dsp_epoch_ready(&ep));
+
+    eni_dsp_epoch_init(&ep, ENI_DSP_MAX_FFT_SIZE, 500.0f);
+    CHECK(ep.capacity == ENI_DSP_MAX_FFT_SIZE);
+    PASS("epoch_init_and_clamp");
+}
+
+static void test_epoch_push_ready_reset(void) {
+    eni_dsp_epoch_t ep;
+    eni_dsp_epoch_push(NULL, 1.0f);         /* no crash */
+    eni_dsp_epoch_reset(NULL);              /* no crash */
+    CHECK(!eni_dsp_epoch_ready(NULL));
+
+    eni_dsp_epoch_init(&ep, 3, 128.0f);
+    eni_dsp_epoch_push(&ep, 1.5f);
+    eni_dsp_epoch_push(&ep, -2.5f);
+    CHECK(ep.count == 2 && !eni_dsp_epoch_ready(&ep));
+    eni_dsp_epoch_push(&ep, 4.0f);
+    CHECK(eni_dsp_epoch_ready(&ep));
+    /* A full epoch keeps its samples; later pushes are dropped */
+    eni_dsp_epoch_push(&ep, 99.0f);
+    CHECK(ep.count == 3);
+    CHECK(ep.samples[0] == 1.5f && ep.samples[1] == -2.5f && ep.samples[2] == 4.0f);
+    CHECK(ep.samples[3] == 0.0f);
+
+    /* Reset empties it but keeps capacity and rate; refilling overwrites */
+    eni_dsp_epoch_reset(&ep);
+    CHECK(ep.count == 0 && ep.capacity == 3 && ep.sample_rate == 128.0f);
+    CHECK(!eni_dsp_epoch_ready(&ep));
+    eni_dsp_epoch_push(&ep, 7.0f);
+    CHECK(ep.samples[0] == 7.0f && ep.count == 1);
+    PASS("epoch_push_ready_reset");
+}
+
+/* ---- Feature extraction ---- */
+
+static void test_features_args(void) {
+    eni_dsp_fft_ctx_t ctx;
+    eni_dsp_features_t f;
+    float s[64];
+    memset(s, 0, sizeof(s));
+    CHECK(eni_dsp_fft_init(&ctx, 64) == ENI_OK);
+    CHECK(eni_dsp_extract_features(NULL, s, 64, 256.0f, &f) == ENI_ERR_INVALID);
+    CHECK(eni_dsp_extract_features(&ctx, NULL, 64, 256.0f, &f) == ENI_ERR_INVALID);
+    CHECK(eni_dsp_extract_features(&ctx, s, 64, 256.0f, NULL) == ENI_ERR_INVALID);
+    CHECK(eni_dsp_extract_features(&ctx, s, 0, 256.0f, &f) == ENI_ERR_INVALID);
+    CHECK(eni_dsp_extract_features(&ctx, s, -1, 256.0f, &f) == ENI_ERR_INVALID);
+    /* A length the FFT context was not set up for */
+    CHECK(eni_dsp_extract_features(&ctx, s, 32, 256.0f, &f) == ENI_ERR_INVALID);
+    PASS("features_args");
+}
+
+/* The band powers are those of eni_dsp_psd + the band functions, the total is
+ * their sum and the entropy is computed from their shares. */
+static void test_features_match_psd(void) {
+    eni_dsp_fft_ctx_t ctx;
+    eni_dsp_psd_result_t psd;
+    eni_dsp_features_t f;
+    float s[256];
+    for (int i = 0; i < 256; i++)
+        s[i] = (float)(10.0 * sin(2.0 * M_PI * 2.0 * i / 256.0) + 6.0 * sin(2.0 * M_PI * 6.0 * i / 256.0)
+                     + 8.0 * sin(2.0 * M_PI * 10.0 * i / 256.0) + 4.0 * sin(2.0 * M_PI * 20.0 * i / 256.0)
+                     + 2.0 * sin(2.0 * M_PI * 50.0 * i / 256.0));
+    CHECK(eni_dsp_fft_init(&ctx, 256) == ENI_OK);
+    CHECK(eni_dsp_psd(&ctx, s, 256, 256.0f, &psd) == ENI_OK);
+    CHECK(eni_dsp_extract_features(&ctx, s, 256, 256.0f, &f) == ENI_OK);
+
+    CHECK(f.band_power[0] == eni_dsp_delta_power(&psd));
+    CHECK(f.band_power[1] == eni_dsp_theta_power(&psd));
+    CHECK(f.band_power[2] == eni_dsp_alpha_power(&psd));
+    CHECK(f.band_power[3] == eni_dsp_beta_power(&psd));
+    CHECK(f.band_power[4] == eni_dsp_gamma_power(&psd));
+    float total = 0.0f;
+    for (int b = 0; b < ENI_DSP_NUM_BANDS; b++) {
+        CHECK(f.band_power[b] > 0.0f);
+        total += f.band_power[b];
+    }
+    CHECK(f.total_power == total);
+
+    double h = 0.0;
+    for (int b = 0; b < ENI_DSP_NUM_BANDS; b++) {
+        double p = (double)f.band_power[b] / (double)total;
+        h -= p * log2(p);
+    }
+    CHECK(fabs((double)f.spectral_entropy - h) < 1e-5);
+    CHECK(f.spectral_entropy > 0.0f && f.spectral_entropy < log2f((float)ENI_DSP_NUM_BANDS));
+    PASS("features_match_psd");
+}
+
+/* Entropy in bits: one band holds the power -> about 0; two bands share it
+ * equally -> about 1; nothing at all -> exactly 0. */
+static void test_features_entropy_values(void) {
+    eni_dsp_fft_ctx_t ctx;
+    eni_dsp_features_t f;
+    float s[256];
+    CHECK(eni_dsp_fft_init(&ctx, 256) == ENI_OK);
+
+    for (int i = 0; i < 256; i++) s[i] = (float)(20.0 * sin(2.0 * M_PI * 10.0 * i / 256.0));
+    CHECK(eni_dsp_extract_features(&ctx, s, 256, 256.0f, &f) == ENI_OK);
+    CHECK(f.spectral_entropy >= 0.0f && f.spectral_entropy < 0.05f);
+
+    for (int i = 0; i < 256; i++)
+        s[i] = (float)(20.0 * sin(2.0 * M_PI * 6.0 * i / 256.0) + 20.0 * sin(2.0 * M_PI * 20.0 * i / 256.0));
+    CHECK(eni_dsp_extract_features(&ctx, s, 256, 256.0f, &f) == ENI_OK);
+    CHECK(fabsf(f.band_power[1] - f.band_power[3]) < 0.01f * f.band_power[1]);
+    CHECK(fabsf(f.spectral_entropy - 1.0f) < 0.05f);
+
+    memset(s, 0, sizeof(s));
+    CHECK(eni_dsp_extract_features(&ctx, s, 256, 256.0f, &f) == ENI_OK);
+    CHECK(f.total_power == 0.0f && f.spectral_entropy == 0.0f);
+    CHECK(f.hjorth_activity == 0.0f && f.hjorth_mobility == 0.0f && f.hjorth_complexity == 0.0f);
+    PASS("features_entropy_values");
+}
+
+/* Hjorth parameters worked by hand on 8 samples:
+ *   1 3 1 3 ...: activity 1 (population variance), first difference +-2 ->
+ *     mobility sqrt(4 / 1) = 2, second difference +-4 -> complexity
+ *     sqrt(16 / 4) / 2 = 1
+ *   0 1 2 ... 7: activity 63/12, mobility sqrt(12/63), no curvature ->
+ *     complexity 0
+ *   constant 5: activity 0, mobility and complexity 0 */
+static void test_features_hjorth_exact(void) {
+    eni_dsp_fft_ctx_t ctx;
+    eni_dsp_features_t f;
+    float s[8];
+    CHECK(eni_dsp_fft_init(&ctx, 8) == ENI_OK);
+
+    for (int i = 0; i < 8; i++) s[i] = (i % 2) ? 3.0f : 1.0f;
+    CHECK(eni_dsp_extract_features(&ctx, s, 8, 8.0f, &f) == ENI_OK);
+    CHECK(fabsf(f.hjorth_activity - 1.0f) < 1e-6f);
+    CHECK(fabsf(f.hjorth_mobility - 2.0f) < 1e-6f);
+    CHECK(fabsf(f.hjorth_complexity - 1.0f) < 1e-6f);
+
+    /* An offset changes none of them */
+    for (int i = 0; i < 8; i++) s[i] += 100.0f;
+    CHECK(eni_dsp_extract_features(&ctx, s, 8, 8.0f, &f) == ENI_OK);
+    CHECK(fabsf(f.hjorth_activity - 1.0f) < 1e-5f);
+    CHECK(fabsf(f.hjorth_mobility - 2.0f) < 1e-5f);
+    CHECK(fabsf(f.hjorth_complexity - 1.0f) < 1e-5f);
+
+    for (int i = 0; i < 8; i++) s[i] = (float)i;
+    CHECK(eni_dsp_extract_features(&ctx, s, 8, 8.0f, &f) == ENI_OK);
+    CHECK(fabsf(f.hjorth_activity - 5.25f) < 1e-5f);
+    CHECK(fabs((double)f.hjorth_mobility - sqrt(12.0 / 63.0)) < 1e-6);
+    CHECK(f.hjorth_complexity == 0.0f);
+
+    for (int i = 0; i < 8; i++) s[i] = 5.0f;
+    CHECK(eni_dsp_extract_features(&ctx, s, 8, 8.0f, &f) == ENI_OK);
+    CHECK(f.hjorth_activity == 0.0f && f.hjorth_mobility == 0.0f && f.hjorth_complexity == 0.0f);
+    PASS("features_hjorth_exact");
+}
+
+/* A sampled sine of frequency f has mobility 2 sin(pi f / fs) and complexity
+ * about 1; scaling the signal scales activity by the square and leaves the
+ * other two alone. */
+static void test_features_hjorth_sine(void) {
+    eni_dsp_fft_ctx_t ctx;
+    eni_dsp_features_t a, b;
+    float s1[256], s2[256];
+    for (int i = 0; i < 256; i++) {
+        s1[i] = (float)sin(2.0 * M_PI * 10.0 * i / 256.0);
+        s2[i] = 10.0f * s1[i];
+    }
+    CHECK(eni_dsp_fft_init(&ctx, 256) == ENI_OK);
+    CHECK(eni_dsp_extract_features(&ctx, s1, 256, 256.0f, &a) == ENI_OK);
+    CHECK(eni_dsp_extract_features(&ctx, s2, 256, 256.0f, &b) == ENI_OK);
+    CHECK(fabsf(a.hjorth_activity - 0.5f) < 1e-4f);
+    double mob = 2.0 * sin(M_PI * 10.0 / 256.0);
+    CHECK(fabs((double)a.hjorth_mobility - mob) < 0.01 * mob);
+    CHECK(fabsf(a.hjorth_complexity - 1.0f) < 0.01f);
+    CHECK(fabsf(b.hjorth_activity - 100.0f * a.hjorth_activity) < 1e-4f * b.hjorth_activity);
+    CHECK(fabsf(b.hjorth_mobility - a.hjorth_mobility) < 1e-5f);
+    CHECK(fabsf(b.hjorth_complexity - a.hjorth_complexity) < 1e-4f);
+    /* A faster sine moves more per sample */
+    for (int i = 0; i < 256; i++) s2[i] = (float)sin(2.0 * M_PI * 40.0 * i / 256.0);
+    CHECK(eni_dsp_extract_features(&ctx, s2, 256, 256.0f, &b) == ENI_OK);
+    CHECK(b.hjorth_mobility > 3.5f * a.hjorth_mobility);
+    PASS("features_hjorth_sine");
+}
+
 int main(void) {
     printf("=== ENI DSP Extended Tests ===\n");
     test_fft_dc_signal();
@@ -234,6 +520,20 @@ int main(void) {
     test_features_hjorth_consistency();
     test_features_spectral_entropy_range();
     test_band_power_custom_range();
+    test_artifact_args();
+    test_artifact_thresholds();
+    test_artifact_sample_range();
+    test_epoch_init_and_clamp();
+    test_epoch_push_ready_reset();
+    test_features_args();
+    test_features_match_psd();
+    test_features_entropy_values();
+    test_features_hjorth_exact();
+    test_features_hjorth_sine();
+    if (failed) {
+        printf("\n=== %d passed, %d failed ===\n", passed, failed);
+        return 1;
+    }
     printf("\n=== ALL %d TESTS PASSED ===\n", passed);
     return 0;
 }
