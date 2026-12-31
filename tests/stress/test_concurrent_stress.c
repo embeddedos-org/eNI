@@ -449,6 +449,31 @@ static void test_mempool_free_rejects_non_block_pointer(void)
     PASS();
 }
 
+static void test_mempool_aligns_blocks(void)
+{
+    TEST(mempool_aligns_blocks);
+
+    /* A pool on a buffer that starts one byte past an aligned address */
+    static void *storage[256 / sizeof(void *)];
+    uint8_t *buf = (uint8_t *)storage + 1;
+    eni_mempool_t pool;
+    assert(eni_mempool_init(&pool, buf, 200, 64) == ENI_OK);
+
+    int blocks = 0;
+    uint8_t *p;
+    while ((p = (uint8_t *)eni_mempool_alloc(&pool)) != NULL) {
+        if ((uintptr_t)p % sizeof(void *) != 0) { eni_mempool_destroy(&pool); FAIL("block is not aligned for a pointer"); }
+        if (p < buf || p + 64 > buf + 200) { eni_mempool_destroy(&pool); FAIL("block is outside the buffer"); }
+        blocks++;
+    }
+    eni_mempool_destroy(&pool);
+    if (blocks != 3) FAIL("expected 3 blocks");
+
+    /* Nothing left after the bytes that are skipped */
+    if (eni_mempool_init(&pool, buf, sizeof(void *) - 1, 1) == ENI_OK) FAIL("accepted a buffer without an aligned block");
+    PASS();
+}
+
 /* ── Test 6: Device Manager Rapid Connect/Disconnect Cycling ───────── */
 
 static void test_device_rapid_cycle(void)
@@ -544,6 +569,7 @@ int main(void)
     test_stream_bus_stress();
     test_mempool_concurrent_stress();
     test_mempool_free_rejects_non_block_pointer();
+    test_mempool_aligns_blocks();
     test_device_rapid_cycle();
     test_calibration_high_frequency_samples();
 

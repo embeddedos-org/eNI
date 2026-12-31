@@ -34,6 +34,8 @@ typedef struct {
     size_t available;
 } eni_mempool_stats_t;
 
+/* Blocks are aligned for a pointer. If buffer is not, the bytes before the
+ * first aligned address are not used, which can cost one block. */
 eni_status_t eni_mempool_init(eni_mempool_t *pool, void *buffer,
                                size_t buffer_size, size_t block_size);
 void        *eni_mempool_alloc(eni_mempool_t *pool);
