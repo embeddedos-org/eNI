@@ -247,7 +247,9 @@ static eni_onnx_status_t parse_graph(pb_reader_t *r, eni_onnx_model_t *model)
             uint32_t sub_len;
             if (!pb_read_bytes(r, &sub_data, &sub_len)) break;
 
-            if (model->num_tensors >= ENI_ONNX_MAX_LAYERS * 2) break;
+            if (model->num_tensors >= ENI_ONNX_MAX_LAYERS * 2) {
+                return ENI_ONNX_ERR_TENSOR_SIZE;
+            }
 
             pb_reader_t sub = {sub_data, 0, sub_len};
             parse_tensor(&sub,

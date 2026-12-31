@@ -475,6 +475,21 @@ target_link_libraries(eni_test_recovery PRIVATE eni_common eni_platform)
 add_test(NAME eni_recovery_tests COMMAND eni_test_recovery)
 set_tests_properties(eni_recovery_tests PROPERTIES LABELS "unit")
 
+# test_onnx_tensor_limit: ONNX loader initializer limit (common/nn). No library builds
+# common/nn/src, so compile the source into the test.
+if(ENI_BUILD_NN)
+    add_executable(eni_test_onnx_tensor_limit
+        test_onnx_tensor_limit.c
+        ${CMAKE_CURRENT_SOURCE_DIR}/../common/nn/src/onnx_loader.c)
+    target_include_directories(eni_test_onnx_tensor_limit PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/../common/nn/include)
+    if(UNIX AND NOT APPLE)
+        target_link_libraries(eni_test_onnx_tensor_limit PRIVATE m)
+    endif()
+    add_test(NAME eni_onnx_tensor_limit_tests COMMAND eni_test_onnx_tensor_limit)
+    set_tests_properties(eni_onnx_tensor_limit_tests PROPERTIES LABELS "unit")
+endif()
+
 # Thread safety tests
 add_executable(eni_test_thread_safety test_thread_safety.c)
 target_link_libraries(eni_test_thread_safety PRIVATE eni_common eni_framework eni_platform)
