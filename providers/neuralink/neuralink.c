@@ -47,6 +47,7 @@ int eni_neuralink_connect(const char *device_addr) {
     if (!g_nl.initialized) return -1;
     if (g_nl.state != ENI_NL_STATE_DISCONNECTED) return -1;
     g_nl.state = ENI_NL_STATE_CONNECTING;
+    if (!device_addr && g_nl.cfg.device_addr[0]) device_addr = g_nl.cfg.device_addr;
     if (device_addr) strncpy(g_nl.status.device_id, device_addr, 63);
     else strncpy(g_nl.status.device_id, "neuralink-sim-0", 63);
     g_nl.state = ENI_NL_STATE_STREAMING;

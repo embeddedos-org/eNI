@@ -5,6 +5,9 @@
 #include <assert.h>
 #include <math.h>
 #include "eeg.h"
+#ifdef ENI_HAS_NEURALINK
+#include "neuralink.h"
+#endif
 #include "eni/dsp.h"
 #include "eni/decoder.h"
 #include "eni/feedback.h"
@@ -203,6 +206,35 @@ static void test_full_pipeline(void) {
     eni_eeg_deinit();
     PASS("full_pipeline");
 }
+
+#ifdef ENI_HAS_NEURALINK
+/* connect(NULL) uses the address from the configuration. */
+static void test_neuralink_config_address(void) {
+    eni_nl_config_t cfg = {0};
+    eni_nl_status_t status;
+    strncpy(cfg.device_addr, "NL-CONFIG", sizeof(cfg.device_addr) - 1);
+    assert(eni_neuralink_init(&cfg) == 0);
+    assert(eni_neuralink_connect(NULL) == 0);
+    assert(eni_neuralink_get_status(&status) == 0);
+    assert(strcmp(status.device_id, "NL-CONFIG") == 0);
+
+    /* An explicit address wins. */
+    assert(eni_neuralink_disconnect() == 0);
+    assert(eni_neuralink_connect("NL-ARGUMENT") == 0);
+    assert(eni_neuralink_get_status(&status) == 0);
+    assert(strcmp(status.device_id, "NL-ARGUMENT") == 0);
+    eni_neuralink_deinit();
+
+    /* Neither: the simulated default, as before. */
+    memset(&cfg, 0, sizeof(cfg));
+    assert(eni_neuralink_init(&cfg) == 0);
+    assert(eni_neuralink_connect(NULL) == 0);
+    assert(eni_neuralink_get_status(&status) == 0);
+    assert(strcmp(status.device_id, "neuralink-sim-0") == 0);
+    eni_neuralink_deinit();
+    PASS("neuralink_config_address");
+}
+#endif
 
 /* -- Multi-epoch, multi-channel scenarios -------------------------------- */
 
@@ -553,6 +585,9 @@ int main(void) {
     test_feedback_unsafe_rule_never_stimulates();
     test_pipeline_disconnect_and_reconnect();
     test_feedback_shutdown_stops_stimulation();
+#ifdef ENI_HAS_NEURALINK
+    test_neuralink_config_address();
+#endif
     printf("\n=== ALL %d TESTS PASSED ===\n", passed);
     return 0;
 }

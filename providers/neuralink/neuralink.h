@@ -72,6 +72,7 @@ typedef struct {
 /* Lifecycle */
 int  eni_neuralink_init(const eni_nl_config_t *cfg);
 void eni_neuralink_deinit(void);
+/* device_addr may be NULL: eni_nl_config_t.device_addr is used if it is set. */
 int  eni_neuralink_connect(const char *device_addr);
 int  eni_neuralink_disconnect(void);
 
