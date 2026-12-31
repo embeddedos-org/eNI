@@ -689,6 +689,50 @@ static void test_xdf_open_sets_sample_count(void)
     }
 }
 
+/* A ClockOffset chunk holds the collection time and then the offset. The
+ * reader took the first number, so a file from another recorder gave the
+ * collection time as the offset. */
+static void test_xdf_clock_offset_layout(void)
+{
+    TEST(xdf_clock_offset_layout);
+    const char *path = "eni_test_xdf_clock.xdf";
+    eni_xdf_stream_t stream;
+    memset(&stream, 0, sizeof(stream));
+    stream.stream_id = 7;
+    stream.channel_count = 1;
+    strcpy(stream.name, "EEG");
+
+    eni_xdf_file_t xdf;
+    assert(eni_xdf_create(&xdf, path) == ENI_OK);
+    assert(eni_xdf_add_stream(&xdf, &stream) == ENI_OK);
+    long before = ftell(xdf.fp);
+    assert(eni_xdf_write_clock_offset(&xdf, 7, 0.25) == ENI_OK);
+    long chunk_size = ftell(xdf.fp) - before;
+    /* The same chunk as another recorder writes it, and as eNI used to */
+    const uint8_t full_head[8] = { 1, 22, 4, 0, 7, 0, 0, 0 };
+    const uint8_t old_head[8] = { 1, 14, 4, 0, 7, 0, 0, 0 };
+    const double full[2] = { 5000.5, -0.125 }, old = 0.5;
+    fwrite(full_head, 1, 8, xdf.fp);
+    fwrite(full, 8, 2, xdf.fp);
+    fwrite(old_head, 1, 8, xdf.fp);
+    fwrite(&old, 8, 1, xdf.fp);
+    assert(eni_xdf_finalize(&xdf) == ENI_OK);
+
+    assert(eni_xdf_open(&xdf, path) == ENI_OK);
+    int count = xdf.streams[0].clock_offset_count;
+    const double *got = xdf.streams[0].clock_offsets;
+    bool ok = count == 3 && got[0] == 0.25 && got[1] == -0.125 && got[2] == 0.5;
+    char msg[160];
+    snprintf(msg, sizeof(msg), "read %d offsets: %g %g %g, want 0.25 -0.125 0.5",
+             count, got[0], got[1], got[2]);
+    eni_xdf_close(&xdf);
+    remove(path);
+
+    if (!ok) FAIL(msg);
+    else if (chunk_size != 24) FAIL("written chunk has no collection time"); /* 2 length + 22 */
+    else PASS();
+}
+
 #ifndef _WIN32
 static void recorder_stop_timeout(int sig)
 {
@@ -993,6 +1037,7 @@ int main(void)
     test_annotation_system();
     test_xdf_open_sets_sample_count();
     test_xdf_open_bounds_sample_count_to_file();
+    test_xdf_clock_offset_layout();
     test_recorder_stop_with_partial_record();
     test_edf_bdf_write_short_record_refused();
     test_edf_bdf_write_long_record_refused();

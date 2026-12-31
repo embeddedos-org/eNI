@@ -54,6 +54,8 @@ eni_status_t eni_xdf_create(eni_xdf_file_t *xdf, const char *path);
 eni_status_t eni_xdf_add_stream(eni_xdf_file_t *xdf, const eni_xdf_stream_t *stream);
 eni_status_t eni_xdf_write_samples(eni_xdf_file_t *xdf, int stream_id,
                                     const double *samples, int num_samples);
+/* Write a clock offset (seconds) measured now: the chunk also stores the
+ * monotonic clock at the time of the call as its collection time. */
 eni_status_t eni_xdf_write_clock_offset(eni_xdf_file_t *xdf, int stream_id, double offset);
 eni_status_t eni_xdf_finalize(eni_xdf_file_t *xdf);
 

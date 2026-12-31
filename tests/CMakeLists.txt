@@ -547,7 +547,7 @@ set_tests_properties(eni_event_coverage_tests PROPERTIES LABELS "unit")
 # xdf.c: XDF stream headers, samples, clock offsets, limits, error paths
 if(ENI_BUILD_DATA_FORMATS)
     add_executable(eni_test_xdf test_xdf.c)
-    target_link_libraries(eni_test_xdf PRIVATE eni_common)
+    target_link_libraries(eni_test_xdf PRIVATE eni_common eni_platform)
     add_test(NAME eni_xdf_tests COMMAND eni_test_xdf)
     set_tests_properties(eni_xdf_tests PROPERTIES LABELS "unit")
 endif()

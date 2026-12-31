@@ -4,6 +4,7 @@
 
 #include "eni/xdf.h"
 #include "eni/log.h"
+#include "eni_platform/platform.h"
 #include <string.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -138,9 +139,16 @@ eni_status_t eni_xdf_open(eni_xdf_file_t *xdf, const char *path)
         case ENI_XDF_CHUNK_CLOCKOFFSET: {
             uint32_t stream_id;
             if (fread(&stream_id, 1, 4, xdf->fp) != 4) goto done;
+            /* Collection time, then offset. Files from earlier versions of
+             * eNI hold only the offset. */
             double offset;
+            long used = 12;
             if (fread(&offset, 1, 8, xdf->fp) != 8) goto done;
-            fseek(xdf->fp, content_len - 12, SEEK_CUR);
+            if (content_len >= 20) {
+                if (fread(&offset, 1, 8, xdf->fp) != 8) goto done;
+                used = 20;
+            }
+            fseek(xdf->fp, content_len - used, SEEK_CUR);
 
             for (int i = 0; i < xdf->stream_count; i++) {
                 if (xdf->streams[i].stream_id == (int)stream_id &&
@@ -322,12 +330,15 @@ eni_status_t eni_xdf_write_clock_offset(eni_xdf_file_t *xdf, int stream_id, doub
 {
     if (!xdf || !xdf->writing || !xdf->fp) return ENI_ERR_INVALID;
 
-    uint32_t chunk_len = 14; /* 2 tag + 4 sid + 8 offset */
+    /* The local clock when the offset was measured, in seconds */
+    double collection_time = (double)eni_platform_monotonic_ms() / 1000.0;
+    uint32_t chunk_len = 22; /* 2 tag + 4 sid + 8 collection time + 8 offset */
     xdf_write_varlen(xdf->fp, chunk_len);
     uint16_t tag = ENI_XDF_CHUNK_CLOCKOFFSET;
     fwrite(&tag, 1, 2, xdf->fp);
     uint32_t sid = (uint32_t)stream_id;
     fwrite(&sid, 1, 4, xdf->fp);
+    fwrite(&collection_time, 1, 8, xdf->fp);
     fwrite(&offset, 1, 8, xdf->fp);
 
     return ENI_OK;
