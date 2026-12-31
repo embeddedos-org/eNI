@@ -135,6 +135,18 @@ target_link_libraries(eni_test_config_extended PRIVATE eni_common)
 add_test(NAME eni_config_extended_tests COMMAND eni_test_config_extended)
 set_tests_properties(eni_config_extended_tests PROPERTIES LABELS "unit")
 
+# test_onnx_loader_api: ONNX protobuf loader (common/nn). No library builds
+# common/nn/src, so compile the source into the test.
+if(ENI_BUILD_NN)
+    add_executable(eni_test_onnx_loader_api
+        test_onnx_loader_api.c
+        ${CMAKE_CURRENT_SOURCE_DIR}/../common/nn/src/onnx_loader.c)
+    target_include_directories(eni_test_onnx_loader_api PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/../common/nn/include)
+    add_test(NAME eni_onnx_loader_api_tests COMMAND eni_test_onnx_loader_api)
+    set_tests_properties(eni_onnx_loader_api_tests PROPERTIES LABELS "unit")
+endif()
+
 # test_stream_bus_extended: Stream bus overflow, pop_wait, stats
 add_executable(eni_test_stream_bus_extended test_stream_bus_extended.c)
 target_link_libraries(eni_test_stream_bus_extended PRIVATE eni_common eni_framework eni_platform)
