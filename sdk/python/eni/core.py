@@ -277,6 +277,10 @@ class NNModel:
     def predict(self, features):
         """Run inference on a feature vector.
 
+        The model may output logits or probabilities. Scores that are all
+        non-negative and sum to 1 are taken as probabilities and returned
+        unchanged; anything else goes through a softmax.
+
         Args:
             features: 1-D array-like of input features.
 
@@ -300,11 +304,16 @@ class NNModel:
             {self._input_name: input_arr},
         )
 
-        logits = outputs[0].flatten()
+        scores = outputs[0].flatten()
 
-        # Apply softmax to get probabilities
-        exp_logits = np.exp(logits - np.max(logits))
-        probabilities = exp_logits / np.sum(exp_logits)
+        if np.all(scores >= 0.0) and np.isclose(np.sum(scores), 1.0, atol=1e-3):
+            # The model already ends in a softmax. Applying it again would
+            # flatten the probabilities (0.96 for one of three classes
+            # would come out as 0.56).
+            probabilities = scores
+        else:
+            exp_scores = np.exp(scores - np.max(scores))
+            probabilities = exp_scores / np.sum(exp_scores)
 
         class_id = int(np.argmax(probabilities))
         confidence = float(probabilities[class_id])
