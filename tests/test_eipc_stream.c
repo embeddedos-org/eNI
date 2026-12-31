@@ -88,6 +88,18 @@ static void test_null_args(void)
     PASS();
 }
 
+static void test_unsupported_compression(void)
+{
+    TEST(stream_unsupported_compression);
+    eni_stream_config_t cfg;
+    memset(&cfg, 0, sizeof(cfg));
+    cfg.compression = ENI_STREAM_COMPRESS_RLE;
+    assert(eni_stream_init(&session, &cfg) == ENI_STREAM_ERR_COMPRESS);
+    /* The refused session is unusable rather than half set up */
+    assert(eni_stream_connect(&session) == ENI_STREAM_ERR_INIT);
+    PASS();
+}
+
 int main(void)
 {
     printf("=== EIPC Streaming Tests ===\n");
@@ -95,6 +107,7 @@ int main(void)
     test_local_buffer_delta();
     test_connect_refused();
     test_null_args();
+    test_unsupported_compression();
     printf("\n%d/%d tests passed\n", tests_passed, tests_run);
     return tests_failed > 0 ? 1 : 0;
 }

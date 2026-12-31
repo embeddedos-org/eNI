@@ -22,7 +22,7 @@ typedef enum {
 typedef enum {
     ENI_STREAM_COMPRESS_NONE = 0,
     ENI_STREAM_COMPRESS_DELTA,
-    ENI_STREAM_COMPRESS_RLE,
+    ENI_STREAM_COMPRESS_RLE, /* not implemented: eni_stream_init() returns ENI_STREAM_ERR_COMPRESS */
 } eni_stream_compress_t;
 
 typedef struct {
