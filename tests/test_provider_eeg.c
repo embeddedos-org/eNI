@@ -132,6 +132,23 @@ static void test_eeg_impedance(void) {
     PASS("eeg_impedance");
 }
 
+/* eeg.h: all max_channels entries are NaN, also those past the configured
+ * channel count, which used to keep whatever the caller had in the buffer. */
+static void test_eeg_impedance_fills_buffer(void) {
+    eni_eeg_config_t cfg = {0};
+    cfg.channels = 8;
+    eni_eeg_init(&cfg);
+    float imp[64];
+    for (int i = 0; i < 64; i++) imp[i] = 5.0f;
+    assert(eni_eeg_check_impedance(imp, 32) == -1);
+    for (int i = 0; i < 32; i++)
+        assert(isnan(imp[i]));
+    for (int i = 32; i < 64; i++)
+        assert(imp[i] == 5.0f);
+    eni_eeg_deinit();
+    PASS("eeg_impedance_fills_buffer");
+}
+
 static void test_eeg_calibrate(void) {
     eni_eeg_config_t cfg = {0};
     cfg.channels = 8;
@@ -285,6 +302,7 @@ int main(void) {
     test_eeg_connect_rejects_invalid();
     test_eeg_read_packet();
     test_eeg_impedance();
+    test_eeg_impedance_fills_buffer();
     test_eeg_calibrate();
     test_eeg_montage();
     test_eeg_provider_vtable();
