@@ -72,6 +72,7 @@ When adding a new input provider (e.g., BCI SDK, sensor adapter):
 - **Portability rules:**
   - No `__builtin_*` without MSVC fallback
   - No hardcoded Unix paths (`/tmp/`) — use `getenv("TEMP")` on Windows
+  - Tests that need a scratch file use `eni_test_tmp_path()` from `tests/support/tmp_path.h`
   - Always `#include <stddef.h>` when using `size_t`
   - Always `#include <stdlib.h>` when using `getenv()`, `malloc()`, etc.
 - **Include guards:** Use `#ifndef HEADER_NAME_H` / `#define` / `#endif`

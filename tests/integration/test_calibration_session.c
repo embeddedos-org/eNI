@@ -14,6 +14,7 @@
 #include "eni/config.h"
 #include "eni/log.h"
 #include "eni_platform/platform.h"
+#include "../support/tmp_path.h"
 
 static int tests_run = 0, tests_passed = 0, tests_failed = 0;
 
@@ -29,13 +30,12 @@ static int tests_run = 0, tests_passed = 0, tests_failed = 0;
     } \
 } while(0)
 
-#ifdef _WIN32
-#define TEST_PROFILE_PATH  "eni_e2e_test_profile.json"
-#define TEST_CONFIG_PATH   "eni_e2e_test_config.json"
-#else
-#define TEST_PROFILE_PATH  "/tmp/eni_e2e_test_profile.json"
-#define TEST_CONFIG_PATH   "/tmp/eni_e2e_test_config.json"
-#endif
+static char s_profile_path[ENI_TEST_PATH_MAX];
+static char s_config_path[ENI_TEST_PATH_MAX];
+#define TEST_PROFILE_PATH \
+    eni_test_tmp_path(s_profile_path, sizeof s_profile_path, "eni_e2e_test_profile.json")
+#define TEST_CONFIG_PATH \
+    eni_test_tmp_path(s_config_path, sizeof s_config_path, "eni_e2e_test_config.json")
 
 /* Callback tracking */
 #define MAX_TRANSITIONS 32
@@ -167,6 +167,7 @@ static void test_profile_roundtrip(void)
     assert(s_loaded.valid);
     assert(strcmp(s_loaded.user_id, "e2e-subject-001") == 0);
     assert(s_loaded.num_channels == 8);
+    remove(TEST_PROFILE_PATH);
     PASS();
 }
 
@@ -266,6 +267,7 @@ static void test_config_driven(void)
     ASSERT_OK(eni_config_load_file(&s_config, TEST_CONFIG_PATH));
     assert(s_config.variant == ENI_VARIANT_FRAMEWORK);
     assert(s_config.dsp.epoch_size == 256);
+    remove(TEST_CONFIG_PATH);
 
     memset(&s_session5, 0, sizeof(s_session5));
     ASSERT_OK(eni_session_init(&s_session5));

@@ -16,6 +16,7 @@
 #include "eni/annotation.h"
 #include "eni/recorder.h"
 #include "eni/eni_format.h"
+#include "support/tmp_path.h"
 #ifndef _WIN32
 #include <signal.h>
 #include <unistd.h>
@@ -62,7 +63,8 @@ static void test_format_names(void)
 static void test_native_read_samples_across_calls(void)
 {
     TEST(native_read_samples_across_calls);
-    const char *path = "/tmp/eni_test_native_read.eni";
+    char path[ENI_TEST_PATH_MAX];
+    eni_test_tmp_path(path, sizeof path, "eni_test_native_read.eni");
     eni_data_header_t hdr;
     memset(&hdr, 0, sizeof(hdr));
     hdr.num_channels = 1;
@@ -130,7 +132,8 @@ static void test_edf_digital_physical_conversion(void)
 static void test_edf_write_read_roundtrip(void)
 {
     TEST(edf_write_read_roundtrip);
-    const char *path = "/tmp/eni_test.edf";
+    char path[ENI_TEST_PATH_MAX];
+    eni_test_tmp_path(path, sizeof path, "eni_test.edf");
     eni_data_header_t hdr;
     eni_data_header_init(&hdr);
     hdr.num_channels = 2;
@@ -178,6 +181,7 @@ static void test_edf_write_read_roundtrip(void)
     }
 
     eni_edf_close(&edf2);
+    remove(path);
     PASS();
 }
 
@@ -219,7 +223,8 @@ static bool full_width_header_ok(const eni_data_header_t *got)
 static void test_edf_header_full_width_fields(void)
 {
     TEST(edf_header_full_width_fields);
-    const char *path = "/tmp/eni_test_full_width.edf";
+    char path[ENI_TEST_PATH_MAX];
+    eni_test_tmp_path(path, sizeof path, "eni_test_full_width.edf");
     eni_data_header_t hdr;
     fill_full_width_header(&hdr);
 
@@ -243,7 +248,8 @@ static void test_edf_header_full_width_fields(void)
 static void test_edf_read_annotations_after_timekeeping_tal(void)
 {
     TEST(edf_read_annotations_after_timekeeping_tal);
-    const char *path = "/tmp/eni_test_annotations.edf";
+    char path[ENI_TEST_PATH_MAX];
+    eni_test_tmp_path(path, sizeof path, "eni_test_annotations.edf");
     eni_data_header_t hdr;
     eni_data_header_init(&hdr);
     hdr.num_channels = 2;
@@ -310,7 +316,8 @@ static void test_edf_read_annotations_after_timekeeping_tal(void)
 static void test_xdf_open_bounds_sample_count_to_file(void)
 {
     TEST(xdf_open_bounds_sample_count_to_file);
-    const char *path = "/tmp/eni_test_sample_count_trunc.xdf";
+    char path[ENI_TEST_PATH_MAX];
+    eni_test_tmp_path(path, sizeof path, "eni_test_sample_count_trunc.xdf");
     eni_xdf_stream_t eeg;
     memset(&eeg, 0, sizeof(eeg));
     eeg.stream_id = 1; strcpy(eeg.name, "EEG"); strcpy(eeg.type, "EEG");
@@ -424,7 +431,8 @@ static eni_status_t read_back_tals(const char *path, const char *tals, int tal_b
 static void test_edf_read_annotations_reports_oversized_text(void)
 {
     TEST(edf_read_annotations_reports_oversized_text);
-    const char *path = "/tmp/eni_test_annot_long.edf";
+    char path[ENI_TEST_PATH_MAX];
+    eni_test_tmp_path(path, sizeof path, "eni_test_annot_long.edf");
 
     /* Time-keeping TAL, then a 300-character annotation (longer than the
      * 256-byte text buffer), then one that fits. */
@@ -467,7 +475,8 @@ static void test_edf_read_annotations_reports_oversized_text(void)
 static void test_edf_read_annotations_reports_table_full(void)
 {
     TEST(edf_read_annotations_reports_table_full);
-    const char *path = "/tmp/eni_test_annot_cap.edf";
+    char path[ENI_TEST_PATH_MAX];
+    eni_test_tmp_path(path, sizeof path, "eni_test_annot_cap.edf");
 
     /* Time-keeping TAL (5 bytes incl. its NUL), then `count` TALs of
      * "+1" 0x14 "a" 0x14 0x00 — 6 bytes each, one annotation each. */
@@ -511,7 +520,8 @@ static void test_edf_read_annotations_reports_table_full(void)
 static void test_edf_read_annotations_complete_read_reports_no_loss(void)
 {
     TEST(edf_read_annotations_complete_read_reports_no_loss);
-    const char *path = "/tmp/eni_test_annot_ok.edf";
+    char path[ENI_TEST_PATH_MAX];
+    eni_test_tmp_path(path, sizeof path, "eni_test_annot_ok.edf");
     static const char tals[64] =
         "+0" "\x14" "\x14" "\0"
         "+1.5" "\x15" "2" "\x14" "Stim on" "\x14" "\0";
@@ -539,7 +549,8 @@ static void test_edf_read_annotations_complete_read_reports_no_loss(void)
 static void test_edf_read_annotations_bounds_scan_to_file(void)
 {
     TEST(edf_read_annotations_bounds_scan_to_file);
-    const char *path = "/tmp/eni_test_annot_record_claim.edf";
+    char path[ENI_TEST_PATH_MAX];
+    eni_test_tmp_path(path, sizeof path, "eni_test_annot_record_claim.edf");
     static const char tals[64] =
         "+0" "\x14" "\x14" "\0"
         "+1.5" "\x15" "2" "\x14" "Stim on" "\x14" "\0";
@@ -580,7 +591,8 @@ static void test_edf_read_annotations_bounds_scan_to_file(void)
 static void test_bdf_header_full_width_fields(void)
 {
     TEST(bdf_header_full_width_fields);
-    const char *path = "/tmp/eni_test_full_width.bdf";
+    char path[ENI_TEST_PATH_MAX];
+    eni_test_tmp_path(path, sizeof path, "eni_test_full_width.bdf");
     eni_data_header_t hdr;
     fill_full_width_header(&hdr);
     hdr.channels[0].digital_min = -8388608;
@@ -634,7 +646,8 @@ static void test_annotation_system(void)
 static void test_xdf_open_sets_sample_count(void)
 {
     TEST(xdf_open_sets_sample_count);
-    const char *path = "/tmp/eni_test_sample_count.xdf";
+    char path[ENI_TEST_PATH_MAX];
+    eni_test_tmp_path(path, sizeof path, "eni_test_sample_count.xdf");
     eni_xdf_stream_t eeg, mrk;
     memset(&eeg, 0, sizeof(eeg));
     memset(&mrk, 0, sizeof(mrk));
@@ -704,7 +717,8 @@ static void recorder_stop_timeout(int sig)
 static void test_recorder_stop_with_partial_record(void)
 {
     TEST(recorder_stop_with_partial_record);
-    const char *path = "/tmp/eni_test_recorder.edf";
+    char path[ENI_TEST_PATH_MAX];
+    eni_test_tmp_path(path, sizeof path, "eni_test_recorder.edf");
     eni_data_header_t hdr;
     eni_data_header_init(&hdr);
     hdr.num_channels = 1;
@@ -788,7 +802,8 @@ static void test_edf_bdf_write_short_record_refused(void)
     const double short_rec[3] = {9.0, 9.0, 9.0};
     char msg[320] = "";
 
-    const char *edf_path = "/tmp/eni_test_short_record.edf";
+    char edf_path[ENI_TEST_PATH_MAX];
+    eni_test_tmp_path(edf_path, sizeof edf_path, "eni_test_short_record.edf");
     eni_data_header_t hdr;
     short_record_header(&hdr);
     for (int i = 0; i < 2; i++) { hdr.channels[i].digital_min = -32768; hdr.channels[i].digital_max = 32767; }
@@ -810,7 +825,8 @@ static void test_edf_bdf_write_short_record_refused(void)
         snprintf(msg, sizeof(msg), "EDF: short write rc=%d, %lld records, record 1 = %g..%g (want rc=%d, 2, 5..8)",
                  (int)edf_short, (long long)edf_records, eback[0], eback[3], (int)ENI_ERR_INVALID);
 
-    const char *bdf_path = "/tmp/eni_test_short_record.bdf";
+    char bdf_path[ENI_TEST_PATH_MAX];
+    eni_test_tmp_path(bdf_path, sizeof bdf_path, "eni_test_short_record.bdf");
     short_record_header(&hdr);
     for (int i = 0; i < 2; i++) { hdr.channels[i].digital_min = -8388608; hdr.channels[i].digital_max = 8388607; }
     eni_bdf_file_t bdf;
@@ -849,7 +865,8 @@ static void test_edf_bdf_write_long_record_refused(void)
     const double long_rec[6] = {9.0, 9.0, 9.0, 9.0, 9.0, 9.0}; /* 1.5 records */
     char msg[320] = "";
 
-    const char *edf_path = "/tmp/eni_test_long_record.edf";
+    char edf_path[ENI_TEST_PATH_MAX];
+    eni_test_tmp_path(edf_path, sizeof edf_path, "eni_test_long_record.edf");
     eni_data_header_t hdr;
     short_record_header(&hdr);
     for (int i = 0; i < 2; i++) { hdr.channels[i].digital_min = -32768; hdr.channels[i].digital_max = 32767; }
@@ -877,7 +894,8 @@ static void test_edf_bdf_write_long_record_refused(void)
                  (int)edf_long, edf_after - edf_before, (long long)edf_records,
                  eback[0], eback[3], (int)ENI_ERR_INVALID);
 
-    const char *bdf_path = "/tmp/eni_test_long_record.bdf";
+    char bdf_path[ENI_TEST_PATH_MAX];
+    eni_test_tmp_path(bdf_path, sizeof bdf_path, "eni_test_long_record.bdf");
     short_record_header(&hdr);
     for (int i = 0; i < 2; i++) { hdr.channels[i].digital_min = -8388608; hdr.channels[i].digital_max = 8388607; }
     eni_bdf_file_t bdf;
@@ -933,7 +951,8 @@ static void test_edf_bdf_record_samples_stored(void)
     }
     const int want = 28;
 
-    const char *edf_path = "/tmp/eni_test_record_samples.edf";
+    char edf_path[ENI_TEST_PATH_MAX];
+    eni_test_tmp_path(edf_path, sizeof edf_path, "eni_test_record_samples.edf");
     eni_edf_file_t edf;
     assert(eni_edf_create(&edf, edf_path, &hdr) == ENI_OK);
     int edf_create = edf.record_samples;
@@ -951,7 +970,8 @@ static void test_edf_bdf_record_samples_stored(void)
                  "EDF: create=%d open=%d record_size=%d (want %d, %d, %d)",
                  edf_create, edf_open, edf_size, want, want, want * 2);
 
-    const char *bdf_path = "/tmp/eni_test_record_samples.bdf";
+    char bdf_path[ENI_TEST_PATH_MAX];
+    eni_test_tmp_path(bdf_path, sizeof bdf_path, "eni_test_record_samples.bdf");
     for (int i = 0; i < 3; i++) { hdr.channels[i].digital_min = -8388608; hdr.channels[i].digital_max = 8388607; }
     eni_bdf_file_t bdf;
     assert(eni_bdf_create(&bdf, bdf_path, &hdr) == ENI_OK);
