@@ -14,3 +14,8 @@ target_include_directories(eni_wireless_bci PUBLIC
 )
 
 target_link_libraries(eni_wireless_bci PRIVATE m)
+
+# On Linux wireless_bci.c calls the BlueZ library (hci_open_dev() etc.).
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    target_link_libraries(eni_wireless_bci PRIVATE bluetooth)
+endif()
