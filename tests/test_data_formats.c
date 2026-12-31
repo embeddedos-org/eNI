@@ -763,6 +763,52 @@ static void test_recorder_stop_with_partial_record(void)
     PASS();
 }
 
+/* A recording that was never finalized (crash, power loss) keeps -1 in the
+ * record-count field. Its complete records must still be readable. */
+static void test_edf_bdf_open_unfinalized_file(void)
+{
+    TEST(edf_bdf_open_unfinalized_file);
+    const char *edf_path = "eni_test_unfinalized.edf";
+    const char *bdf_path = "eni_test_unfinalized.bdf";
+    eni_data_header_t hdr;
+    fill_full_width_header(&hdr);
+    const double rec[2][4] = { {1.0, 2.0, 3.0, 4.0}, {5.0, 6.0, 7.0, 8.0} };
+    char msg[160] = "";
+
+    static eni_edf_file_t edf;
+    assert(eni_edf_create(&edf, edf_path, &hdr) == ENI_OK);
+    assert(eni_edf_write_record(&edf, rec[0], 4) == ENI_OK);
+    assert(eni_edf_write_record(&edf, rec[1], 4) == ENI_OK);
+    fputc(0, edf.fp);          /* the start of a third record */
+    eni_edf_close(&edf);       /* no finalize */
+    assert(eni_edf_open(&edf, edf_path) == ENI_OK);
+    double got[4] = {0};
+    eni_status_t rc = eni_edf_read_record(&edf, 1, got, 4);
+    if (edf.header.num_records != 2 || rc != ENI_OK || fabs(got[3] - 8.0) > 0.2)
+        snprintf(msg, sizeof(msg), "EDF: num_records=%lld, read record 1 returned %d",
+                 (long long)edf.header.num_records, (int)rc);
+    eni_edf_close(&edf);
+    remove(edf_path);
+
+    eni_bdf_file_t bdf;
+    assert(eni_bdf_create(&bdf, bdf_path, &hdr) == ENI_OK);
+    assert(eni_bdf_write_record(&bdf, rec[0], 4) == ENI_OK);
+    assert(eni_bdf_write_record(&bdf, rec[1], 4) == ENI_OK);
+    fputc(0, bdf.fp);
+    eni_bdf_close(&bdf);
+    assert(eni_bdf_open(&bdf, bdf_path) == ENI_OK);
+    got[3] = 0.0;
+    rc = eni_bdf_read_record(&bdf, 1, got, 4);
+    if (!msg[0] && (bdf.header.num_records != 2 || rc != ENI_OK || fabs(got[3] - 8.0) > 0.2))
+        snprintf(msg, sizeof(msg), "BDF: num_records=%lld, read record 1 returned %d",
+                 (long long)bdf.header.num_records, (int)rc);
+    eni_bdf_close(&bdf);
+    remove(bdf_path);
+
+    if (msg[0]) FAIL(msg);
+    else PASS();
+}
+
 /* Two channels of 2 samples per record: a record is 4 samples. A call with
  * fewer must be refused, not written as a short record that shifts every
  * record after it. */
@@ -994,6 +1040,7 @@ int main(void)
     test_xdf_open_sets_sample_count();
     test_xdf_open_bounds_sample_count_to_file();
     test_recorder_stop_with_partial_record();
+    test_edf_bdf_open_unfinalized_file();
     test_edf_bdf_write_short_record_refused();
     test_edf_bdf_write_long_record_refused();
     test_edf_bdf_record_samples_stored();

@@ -47,7 +47,8 @@ typedef struct {
                                            * over every channel */
 } eni_edf_file_t;
 
-/* Reading */
+/* Reading. A file that was never finalized has an unknown (-1) record count;
+ * open() then sets num_records to the whole records the file holds. */
 eni_status_t eni_edf_open(eni_edf_file_t *edf, const char *path);
 eni_status_t eni_edf_read_record(eni_edf_file_t *edf, int64_t record_idx,
                                   double *samples, int max_samples);

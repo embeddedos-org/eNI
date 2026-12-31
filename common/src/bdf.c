@@ -123,6 +123,17 @@ eni_status_t eni_bdf_open(eni_bdf_file_t *bdf, const char *path)
     }
 
     bdf->data_offset = header_bytes;
+
+    /* -1 means "unknown": the writer puts it there first and replaces it on
+     * finalize, so a recording that was cut off still has it. Count the whole
+     * records in the file instead of reporting none. */
+    if (bdf->header.num_records < 0) {
+        bdf->header.num_records = 0;
+        if (bdf->record_size > 0 && fseek(bdf->fp, 0, SEEK_END) == 0) {
+            int64_t data_bytes = (int64_t)ftell(bdf->fp) - bdf->data_offset;
+            if (data_bytes > 0) bdf->header.num_records = data_bytes / bdf->record_size;
+        }
+    }
     return ENI_OK;
 }
 

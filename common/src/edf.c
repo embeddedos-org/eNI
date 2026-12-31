@@ -151,6 +151,17 @@ eni_status_t eni_edf_open(eni_edf_file_t *edf, const char *path)
 
     edf->data_offset = header_bytes;
 
+    /* -1 means "unknown": the writer puts it there first and replaces it on
+     * finalize, so a recording that was cut off still has it. Count the whole
+     * records in the file instead of reporting none. */
+    if (edf->header.num_records < 0) {
+        edf->header.num_records = 0;
+        if (edf->record_size > 0 && fseek(edf->fp, 0, SEEK_END) == 0) {
+            int64_t data_bytes = (int64_t)ftell(edf->fp) - edf->data_offset;
+            if (data_bytes > 0) edf->header.num_records = data_bytes / edf->record_size;
+        }
+    }
+
     ENI_LOG_INFO("edf", "opened %s: %d channels, %lld records, %.1fs/record",
                  path, ns, (long long)edf->header.num_records, edf->header.record_duration);
     return ENI_OK;
