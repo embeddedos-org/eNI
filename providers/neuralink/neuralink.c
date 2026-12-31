@@ -103,8 +103,9 @@ int eni_neuralink_read_packet(eni_nl_packet_t *pkt) {
         float alpha = 15.0f * sinf(2.0f * 3.14159f * 10.0f * t + (float)ch * 0.1f);
         /* Occasional spike (simulated action potential) */
         float spike = 0.0f;
-        if (((g_nl.packet_idx + ch * 37) % 500) < 3)
-            spike = 80.0f * expf(-fabsf(t * 1000.0f - (float)(g_nl.packet_idx % 500)) * 2.0f);
+        uint64_t spike_pos = (g_nl.packet_idx + ch * 37) % 500; /* packets since it began */
+        if (spike_pos < 3)
+            spike = 80.0f * expf(-(float)spike_pos * 2.0f);
         float raw = noise + alpha + spike;
         /* Apply bandpass filter if enabled */
         if (g_nl.cfg.filter_enabled)

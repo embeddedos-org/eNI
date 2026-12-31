@@ -5,6 +5,9 @@
 #include <assert.h>
 #include <math.h>
 #include "eeg.h"
+#ifdef ENI_HAS_NEURALINK
+#include "neuralink.h"
+#endif
 #include "eni/dsp.h"
 #include "eni/decoder.h"
 #include "eni/feedback.h"
@@ -12,6 +15,28 @@
 
 static int passed = 0;
 #define PASS(name) do { printf("[PASS] %s\n", name); passed++; } while(0)
+
+#ifdef ENI_HAS_NEURALINK
+/* Every channel has a simulated spike every 500 packets. Noise (10) and alpha
+ * (15) stay below 40, a spike peak (80) does not. */
+static void test_neuralink_spikes_repeat(void) {
+    eni_nl_config_t cfg = {0};
+    cfg.channels = 4;
+    assert(eni_neuralink_init(&cfg) == 0);
+    assert(eni_neuralink_connect("NL-SPIKES") == 0);
+    int spikes[4] = {0};
+    for (int i = 0; i < 1000; i++) {
+        eni_nl_packet_t pkt;
+        assert(eni_neuralink_read_packet(&pkt) == 0);
+        for (int ch = 0; ch < 4; ch++)
+            if (pkt.channel_data[ch] > 40.0f) spikes[ch]++;
+    }
+    for (int ch = 0; ch < 4; ch++)
+        assert(spikes[ch] == 2);
+    eni_neuralink_deinit();
+    PASS("neuralink_spikes_repeat");
+}
+#endif
 
 static void test_eeg_to_dsp(void) {
     /* Init EEG provider */
@@ -540,6 +565,9 @@ static void test_feedback_shutdown_stops_stimulation(void) {
 
 int main(void) {
     printf("=== ENI BCI Pipeline Integration Tests ===\n");
+#ifdef ENI_HAS_NEURALINK
+    test_neuralink_spikes_repeat();
+#endif
     test_eeg_to_dsp();
     test_dsp_to_decoder();
     test_decoder_to_feedback();
