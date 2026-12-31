@@ -130,5 +130,15 @@ class TestBandPowerBinning(unittest.TestCase):
             self.assertAlmostEqual(bands[name], expected * df, places=12, msg=name)
 
 
+class TestDecoderSampleRate(unittest.TestCase):
+    def test_sample_rate_places_the_bands(self):
+        for rate in (128, 256, 512):
+            for freq, intent in ((10, "relax"), (20, "focus")):
+                with self.subTest(sample_rate=rate, frequency=freq):
+                    wave = np.sin(2 * np.pi * freq * np.arange(2 * rate) / rate)
+                    result = sdk_core.Decoder(sample_rate=rate).decode(wave)
+                    self.assertEqual(result["intent"], intent)
+
+
 if __name__ == "__main__":
     unittest.main()
