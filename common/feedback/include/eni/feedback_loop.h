@@ -69,6 +69,8 @@ typedef struct {
 } eni_fl_controller_t;
 
 int      eni_fl_init(eni_fl_controller_t *ctrl, const eni_fl_config_t *config);
+/* Returns 0, -1 if not initialised, -2 if the command is not safe, or -3 if
+ * min_interval_ms has not passed or now_us is before the last stimulus. */
 int      eni_fl_send(eni_fl_controller_t *ctrl, const eni_fl_command_t *cmd, uint64_t now_us);
 int      eni_fl_record_response(eni_fl_controller_t *ctrl, uint64_t response_time_us);
 float    eni_fl_get_avg_latency(const eni_fl_controller_t *ctrl);

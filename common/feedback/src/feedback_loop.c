@@ -42,9 +42,12 @@ int eni_fl_send(eni_fl_controller_t *ctrl, const eni_fl_command_t *cmd, uint64_t
 
     if (ctrl->config.safety_interlock && !eni_fl_is_safe(ctrl, cmd)) return -2;
 
-    uint64_t elapsed_us = now_us - ctrl->last_stim_time_us;
+    /* A clock that went back gives no interval to check, so refuse. The history
+     * tells whether there was a stimulus: 0 is a valid time for the first one. */
     uint64_t min_interval_us = (uint64_t)ctrl->config.min_interval_ms * 1000ULL;
-    if (ctrl->last_stim_time_us > 0 && elapsed_us < min_interval_us) return -3;
+    if (ctrl->history_count > 0 &&
+        (now_us < ctrl->last_stim_time_us ||
+         now_us - ctrl->last_stim_time_us < min_interval_us)) return -3;
 
     ctrl->last_stim_time_us = now_us;
 
