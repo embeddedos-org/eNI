@@ -382,6 +382,14 @@ if(UNIX AND NOT APPLE)
     target_link_libraries(eni_test_mocks PRIVATE m)
 endif()
 
+# min/src/decoder.c: ENI-Min decoder wrapper (scripted backend + energy decoder)
+if(ENI_BUILD_MIN AND ENI_BUILD_DECODER)
+    add_executable(eni_test_min_decoder test_min_decoder.c)
+    target_link_libraries(eni_test_min_decoder PRIVATE eni_common eni_min)
+    add_test(NAME eni_min_decoder_tests COMMAND eni_test_min_decoder)
+    set_tests_properties(eni_min_decoder_tests PROPERTIES LABELS "unit")
+endif()
+
 # Extended DSP tests
 if(ENI_BUILD_DSP)
     add_executable(eni_test_dsp_extended test_dsp_extended.c)
