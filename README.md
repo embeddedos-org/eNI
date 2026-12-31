@@ -91,7 +91,7 @@ OS/boot critical path ([EoS](https://github.com/embeddedos-org/eos),
 
 Requirements: CMake 3.16 or newer and a C11 compiler. `CMakePresets.json`
 defines presets for Linux, macOS, Windows, sanitizer builds and the
-`arm-cortex-m4` / `riscv32` cross toolchains.
+`arm-cortex-m4` / `riscv32` cross toolchains; they need CMake 3.21 and Ninja.
 
 ```bash
 cmake -B build -DENI_BUILD_TESTS=ON
