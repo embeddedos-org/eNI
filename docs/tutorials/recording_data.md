@@ -40,7 +40,7 @@ for (int i = 0; i < 8; i++) {
 ## Step 2: Start Recording
 
 ```c
-eni_recorder_t recorder;
+static eni_recorder_t recorder; // about 565 KB: too large for many stacks
 eni_recorder_init(&recorder, ENI_FORMAT_EDF, &header);
 eni_recorder_start(&recorder, "recording_001.edf");
 ```
@@ -70,7 +70,7 @@ eni_recorder_destroy(&recorder); // Free resources
 ## Reading Back the Data
 
 ```c
-eni_edf_file_t edf;
+static eni_edf_file_t edf; // about 320 KB, never on the stack (see edf.h)
 eni_edf_open(&edf, "recording_001.edf");
 
 printf("Channels: %d\n", edf.header.num_channels);
@@ -91,7 +91,7 @@ eni_edf_close(&edf);
 ```c
 #include "eni/annotation.h"
 
-eni_annotation_list_t annotations;
+static eni_annotation_list_t annotations; // about 2 MB
 eni_annotation_list_init(&annotations);
 
 // Add event markers

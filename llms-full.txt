@@ -438,7 +438,7 @@ hdr.num_channels = 8;
 hdr.record_duration = 1.0;
 // ... set channel info ...
 
-eni_recorder_t rec;
+static eni_recorder_t rec; // about 565 KB: too large for many stacks
 eni_recorder_init(&rec, ENI_FORMAT_EDF, &hdr);
 eni_recorder_start(&rec, "session_001.edf");
 // ... push samples during acquisition ...
