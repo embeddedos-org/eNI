@@ -39,9 +39,13 @@ class ENIProvider:
         self._connected = False
         self._num_channels = 64
         self._sample_rate = 256
+        self._start_time = 0.0
+        self._sample_index = 0
 
     def connect(self):
         """Connect to the provider."""
+        self._start_time = time.time()
+        self._sample_index = 0
         self._connected = True
         return self
 
@@ -55,11 +59,17 @@ class ENIProvider:
         Generates synthetic test data (sine waves at EEG band centre
         frequencies plus noise) for development and testing. No hardware or
         native library is read.
+
+        Each call returns the next sample at 256 Hz, counted from
+        ``connect()``. Signal and timestamp follow that sample count, not the
+        moment of the call, so packets read in a tight loop are still one
+        sample period apart.
         """
         if not self._connected:
             raise ENIError("Provider not connected")
 
-        timestamp = time.time()
+        timestamp = self._start_time + self._sample_index / self._sample_rate
+        self._sample_index += 1
 
         # Generate synthetic test data: sum of sine waves at EEG band
         # center frequencies with decreasing amplitude per channel.

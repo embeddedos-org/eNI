@@ -26,6 +26,22 @@ class TestENIProvider(unittest.TestCase):
             self.skipTest("libeni_common not available")
 
 
+    def test_consecutive_polls_are_one_sample_period_apart(self):
+        from eni.core import DSPPipeline, ENIProvider
+        with ENIProvider("simulator") as p:
+            packets = [p.poll() for _ in range(257)]
+        self.assertEqual(packets[256]["timestamp"] - packets[0]["timestamp"], 1000)
+
+        # The signal has sines at 2, 6, 10, 20 and 40 Hz. Read as 256 Hz
+        # data, each EEG band must hold its own (powers 50, 12.5, 32, 4.5, 0.5).
+        dsp = DSPPipeline(sample_rate=256, fft_size=256)
+        channel = [k["samples"][0] for k in packets[:256]]
+        power = dsp.compute_band_power(dsp.compute_psd(channel))
+        self.assertGreater(power["alpha"], 20.0)
+        self.assertGreater(power["theta"], 5.0)
+        self.assertGreater(power["beta"], 2.0)
+
+
 class TestDSPPipeline(unittest.TestCase):
     def test_init(self):
         from eni.core import DSPPipeline
