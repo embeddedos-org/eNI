@@ -222,8 +222,15 @@ class DSPPipeline:
         return result
 
 
+# ONNX Runtime type names of the outputs NNModel can read scores from
+_SCORE_TYPES = ("tensor(float)", "tensor(double)", "tensor(float16)")
+
+
 class NNModel:
-    """Neural network model for inference using ONNX Runtime."""
+    """Neural network model for inference using ONNX Runtime.
+
+    Class scores are read from the model's first floating-point output.
+    """
 
     def __init__(self, model_path=None):
         self.model_path = model_path
@@ -258,11 +265,19 @@ class NNModel:
             if not inputs or not outputs:
                 raise ENIError("Model has no inputs or outputs")
 
+            # Classifiers exported by skl2onnx and similar tools put the
+            # predicted label (an integer tensor) before the scores.
+            scores = next((o for o in outputs if o.type in _SCORE_TYPES), None)
+            if scores is None:
+                raise ENIError(
+                    "Model has no floating-point output to read class scores from"
+                )
+
             self._input_name = inputs[0].name
-            self._output_name = outputs[0].name
+            self._output_name = scores.name
 
             # Infer num_classes from output shape
-            out_shape = outputs[0].shape
+            out_shape = scores.shape
             self.num_classes = out_shape[-1] if len(out_shape) > 1 else out_shape[0]
             self._loaded = True
 
