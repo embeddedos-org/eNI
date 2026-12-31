@@ -59,6 +59,7 @@ eni_stream_status_t eni_stream_init(eni_stream_session_t *session, const eni_str
 eni_stream_status_t eni_stream_connect(eni_stream_session_t *session)
 {
     if (!session || !session->initialized) return ENI_STREAM_ERR_INIT;
+    if (session->connected) return ENI_STREAM_OK; /* keep the open connection */
 
     const char *endpoint = session->config.endpoint;
     uint16_t port = session->config.port;

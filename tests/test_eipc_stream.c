@@ -12,6 +12,45 @@ static int tests_run = 0, tests_passed = 0, tests_failed = 0;
 
 static eni_stream_session_t session; /* large ring buffer: keep it off the stack */
 
+#ifndef _WIN32
+#include <arpa/inet.h>
+#include <netinet/in.h>
+#include <sys/socket.h>
+#include <sys/time.h>
+#include <unistd.h>
+
+/* Listen on loopback; *port 0 picks a free port and stores it. */
+static int listen_loopback(uint16_t *port)
+{
+    struct sockaddr_in addr;
+    socklen_t len = sizeof(addr);
+    int on = 1;
+    memset(&addr, 0, sizeof(addr));
+    addr.sin_family = AF_INET;
+    addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    addr.sin_port = htons(*port);
+
+    int fd = socket(AF_INET, SOCK_STREAM, 0);
+    assert(fd >= 0);
+    assert(setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &on, sizeof(on)) == 0);
+    assert(bind(fd, (struct sockaddr *)&addr, sizeof(addr)) == 0);
+    assert(listen(fd, 4) == 0);
+    assert(getsockname(fd, (struct sockaddr *)&addr, &len) == 0);
+    *port = ntohs(addr.sin_port);
+    return fd;
+}
+
+/* Accept one client; reading from it gives up after two seconds. */
+static int accept_client(int listener)
+{
+    const struct timeval tv = {2, 0};
+    int fd = accept(listener, NULL, NULL);
+    assert(fd >= 0);
+    assert(setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv)) == 0);
+    return fd;
+}
+#endif
+
 static void test_local_buffer_raw(void)
 {
     TEST(stream_local_buffer_raw);
@@ -77,6 +116,34 @@ static void test_connect_refused(void)
     PASS();
 }
 
+#ifndef _WIN32
+static void test_connect_twice(void)
+{
+    TEST(stream_connect_twice);
+    uint16_t port = 0;
+    int listener = listen_loopback(&port);
+    eni_stream_config_t cfg;
+    memset(&cfg, 0, sizeof(cfg));
+    cfg.endpoint = "127.0.0.1";
+    cfg.port = port;
+    assert(eni_stream_init(&session, &cfg) == ENI_STREAM_OK);
+    assert(eni_stream_connect(&session) == ENI_STREAM_OK);
+    assert(eni_stream_connect(&session) == ENI_STREAM_OK);
+
+    /* The first connection is still the one in use, and disconnect closes it */
+    int conn = accept_client(listener);
+    const float sample = 1.f;
+    uint8_t packet[32];
+    assert(eni_stream_send(&session, &sample, 1, 0u) == ENI_STREAM_OK);
+    assert(eni_stream_disconnect(&session) == ENI_STREAM_OK);
+    assert(recv(conn, packet, sizeof(packet), MSG_WAITALL) == (ssize_t)sizeof(packet));
+    assert(recv(conn, packet, 1, 0) == 0);
+
+    close(conn); close(listener);
+    PASS();
+}
+#endif
+
 static void test_null_args(void)
 {
     TEST(stream_null_args);
@@ -94,6 +161,9 @@ int main(void)
     test_local_buffer_raw();
     test_local_buffer_delta();
     test_connect_refused();
+#ifndef _WIN32
+    test_connect_twice();
+#endif
     test_null_args();
     printf("\n%d/%d tests passed\n", tests_passed, tests_run);
     return tests_failed > 0 ? 1 : 0;
