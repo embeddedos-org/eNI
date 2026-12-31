@@ -227,11 +227,233 @@ static void test_log_macros(void)
     PASS();
 }
 
+/* ---------- Exact output, boundaries, sink switching ---------- */
+
+/* Read everything written to fp so far into buf (NUL-terminated).
+   Returns the number of bytes read. */
+static size_t read_all(FILE *fp, char *buf, size_t cap)
+{
+    fflush(fp);
+    rewind(fp);
+    size_t rd = fread(buf, 1, cap - 1, fp);
+    buf[rd] = '\0';
+    return rd;
+}
+
+/* Length of the "YYYY-MM-DD HH:MM:SS" prefix. */
+#define STAMP_LEN 19
+
+/* 1 if line starts with a well-formed "YYYY-MM-DD HH:MM:SS" stamp. */
+static int has_stamp(const char *line)
+{
+    const char *pat = "dddd-dd-dd dd:dd:dd";
+    for (int i = 0; i < STAMP_LEN; i++) {
+        if (pat[i] == 'd') {
+            if (line[i] < '0' || line[i] > '9') return 0;
+        } else if (line[i] != pat[i]) {
+            return 0;
+        }
+    }
+    return 1;
+}
+
+/* Before any eni_log_set_level() call the threshold is INFO.
+   Must run first in main(). */
+static void test_log_default_level_info(void)
+{
+    TEST(log_default_level_info);
+    FILE *tmp = tmpfile();
+    if (!tmp) { FAIL("tmpfile failed"); return; }
+    eni_log_set_output(tmp);
+
+    eni_log_write(ENI_LOG_DEBUG, "dflt", "debug-line");
+    eni_log_write(ENI_LOG_INFO,  "dflt", "info-line");
+
+    char buf[512];
+    read_all(tmp, buf, sizeof(buf));
+    eni_log_set_output(NULL);
+    fclose(tmp);
+
+    if (strstr(buf, "debug-line")) { FAIL("DEBUG written at the default level"); return; }
+    if (!strstr(buf, "info-line"))  { FAIL("INFO suppressed at the default level"); return; }
+    PASS();
+}
+
+/* For every threshold, a level is written iff level >= threshold. */
+static void test_log_threshold_boundaries(void)
+{
+    TEST(log_threshold_boundaries);
+    for (int t = ENI_LOG_TRACE; t <= ENI_LOG_FATAL; t++) {
+        eni_log_set_level((eni_log_level_t)t);
+        for (int l = ENI_LOG_TRACE; l <= ENI_LOG_FATAL; l++) {
+            FILE *tmp = tmpfile();
+            if (!tmp) { FAIL("tmpfile failed"); return; }
+            eni_log_set_output(tmp);
+            eni_log_write((eni_log_level_t)l, "thr", "x");
+            long sz = ftell(tmp);
+            eni_log_set_output(NULL);
+            fclose(tmp);
+            int written = sz > 0;
+            if (written != (l >= t)) {
+                printf("(threshold %d, level %d, written %d) ", t, l, written);
+                FAIL("level filter boundary");
+                return;
+            }
+        }
+    }
+    /* A level above FATAL is not filtered out even at the FATAL threshold. */
+    eni_log_set_level(ENI_LOG_FATAL);
+    if (!log_contains((eni_log_level_t)(ENI_LOG_FATAL + 1), "thr", "hi", "[???] [thr] hi")) {
+        FAIL("level above FATAL suppressed"); return;
+    }
+    PASS();
+}
+
+/* One call writes exactly one line: stamp, " [LEVEL] [module] ", the
+   formatted message and one '\n'. */
+static void test_log_exact_line_format(void)
+{
+    TEST(log_exact_line_format);
+    eni_log_set_level(ENI_LOG_TRACE);
+    FILE *tmp = tmpfile();
+    if (!tmp) { FAIL("tmpfile failed"); return; }
+    eni_log_set_output(tmp);
+
+    eni_log_write(ENI_LOG_WARN, "net", "value=%d name=%s pct=%.1f%%", 42, "x", 2.5);
+
+    char buf[512];
+    size_t n = read_all(tmp, buf, sizeof(buf));
+    eni_log_set_output(NULL);
+    fclose(tmp);
+
+    const char *want = " [WARN] [net] value=42 name=x pct=2.5%\n";
+    if (n != STAMP_LEN + strlen(want))     { FAIL("wrong line length"); return; }
+    if (!has_stamp(buf))                   { FAIL("bad timestamp prefix"); return; }
+    if (strcmp(buf + STAMP_LEN, want) != 0) { FAIL("wrong line text"); return; }
+    PASS();
+}
+
+/* The module is printed as text, never used as a format; an empty module
+   is kept as "[]" (only NULL falls back to "eni"); an empty message still
+   ends the line. */
+static void test_log_module_and_empty_message(void)
+{
+    TEST(log_module_and_empty_message);
+    eni_log_set_level(ENI_LOG_TRACE);
+    FILE *tmp = tmpfile();
+    if (!tmp) { FAIL("tmpfile failed"); return; }
+    eni_log_set_output(tmp);
+
+    eni_log_write(ENI_LOG_INFO, "%s%d", "m1");
+    eni_log_write(ENI_LOG_INFO, "", "m2");
+    eni_log_write(ENI_LOG_ERROR, "mod", "%s", "");
+
+    char buf[1024];
+    read_all(tmp, buf, sizeof(buf));
+    eni_log_set_output(NULL);
+    fclose(tmp);
+
+    if (!strstr(buf, " [INFO] [%s%d] m1\n")) { FAIL("module was formatted"); return; }
+    if (!strstr(buf, " [INFO] [] m2\n"))     { FAIL("empty module not kept"); return; }
+    if (!strstr(buf, " [ERROR] [mod] \n"))   { FAIL("empty message line"); return; }
+    PASS();
+}
+
+/* A message far longer than any internal buffer is written in full. */
+static void test_log_long_message_not_truncated(void)
+{
+    TEST(log_long_message_not_truncated);
+    eni_log_set_level(ENI_LOG_TRACE);
+
+    enum { LONG_LEN = 5000 };
+    static char msg[LONG_LEN + 1];
+    for (int i = 0; i < LONG_LEN; i++) msg[i] = (char)('a' + i % 26);
+    msg[LONG_LEN] = '\0';
+
+    FILE *tmp = tmpfile();
+    if (!tmp) { FAIL("tmpfile failed"); return; }
+    eni_log_set_output(tmp);
+    eni_log_write(ENI_LOG_INFO, "big", "%s", msg);
+
+    static char buf[LONG_LEN + 256];
+    size_t n = read_all(tmp, buf, sizeof(buf));
+    eni_log_set_output(NULL);
+    fclose(tmp);
+
+    const char *prefix = " [INFO] [big] ";
+    size_t want = STAMP_LEN + strlen(prefix) + LONG_LEN + 1;
+    if (n != want)                                    { FAIL("message truncated or padded"); return; }
+    if (strncmp(buf + STAMP_LEN + strlen(prefix), msg, LONG_LEN) != 0) { FAIL("message text changed"); return; }
+    if (buf[n - 1] != '\n')                           { FAIL("no newline after long message"); return; }
+    PASS();
+}
+
+/* Several calls append lines in call order; suppressed calls leave no
+   trace between them. */
+static void test_log_lines_in_order(void)
+{
+    TEST(log_lines_in_order);
+    eni_log_set_level(ENI_LOG_INFO);
+    FILE *tmp = tmpfile();
+    if (!tmp) { FAIL("tmpfile failed"); return; }
+    eni_log_set_output(tmp);
+
+    eni_log_write(ENI_LOG_INFO,  "seq", "first");
+    eni_log_write(ENI_LOG_DEBUG, "seq", "hidden");
+    eni_log_write(ENI_LOG_WARN,  "seq", "second");
+    eni_log_write(ENI_LOG_ERROR, "seq", "third");
+
+    char buf[1024];
+    read_all(tmp, buf, sizeof(buf));
+    eni_log_set_output(NULL);
+    fclose(tmp);
+
+    int lines = 0;
+    for (const char *p = buf; *p; p++) if (*p == '\n') lines++;
+    const char *a = strstr(buf, "first\n");
+    const char *b = strstr(buf, "second\n");
+    const char *c = strstr(buf, "third\n");
+    if (lines != 3)                  { FAIL("expected exactly 3 lines"); return; }
+    if (strstr(buf, "hidden"))       { FAIL("suppressed line written"); return; }
+    if (!a || !b || !c || !(a < b && b < c)) { FAIL("lines out of order"); return; }
+    PASS();
+}
+
+/* Switching the sink sends later lines to the new stream only. */
+static void test_log_switch_output(void)
+{
+    TEST(log_switch_output);
+    eni_log_set_level(ENI_LOG_TRACE);
+    FILE *a = tmpfile();
+    FILE *b = tmpfile();
+    if (!a || !b) { FAIL("tmpfile failed"); if (a) fclose(a); if (b) fclose(b); return; }
+
+    eni_log_set_output(a);
+    eni_log_write(ENI_LOG_INFO, "sw", "to-a");
+    eni_log_set_output(b);
+    eni_log_write(ENI_LOG_INFO, "sw", "to-b");
+    eni_log_set_output(NULL);
+    eni_log_write(ENI_LOG_INFO, "sw", "to-stderr");
+
+    char ba[512], bb[512];
+    read_all(a, ba, sizeof(ba));
+    read_all(b, bb, sizeof(bb));
+    fclose(a);
+    fclose(b);
+
+    if (!strstr(ba, "to-a") || strstr(ba, "to-b") || strstr(ba, "to-stderr")) { FAIL("first sink content"); return; }
+    if (!strstr(bb, "to-b") || strstr(bb, "to-a") || strstr(bb, "to-stderr")) { FAIL("second sink content"); return; }
+    PASS();
+}
+
 /* ---------- main ---------- */
 
 int main(void)
 {
     printf("=== log.c Coverage Tests ===\n\n");
+
+    /* Must run before any eni_log_set_level() call. */
+    test_log_default_level_info();
 
     test_log_level_trace();
     test_log_level_debug();
@@ -248,6 +470,13 @@ int main(void)
     test_log_output_redirect();
     test_log_stderr_default();
     test_log_macros();
+
+    test_log_threshold_boundaries();
+    test_log_exact_line_format();
+    test_log_module_and_empty_message();
+    test_log_long_message_not_truncated();
+    test_log_lines_in_order();
+    test_log_switch_output();
 
     /* Reset to defaults for other test suites */
     eni_log_set_output(NULL);
