@@ -27,8 +27,9 @@ const App: React.FC = () => {
     socket.onclose = () => setConnection((prev) => ({ ...prev, connected: false }));
     socket.onmessage = (event) => {
       const data = JSON.parse(event.data);
-      if (data.type === "intent") {
-        setLatestIntent({ intent: data.intent, confidence: data.confidence });
+      if (data.type === "neural_data") {
+        const { intent, confidence } = data.intent;
+        setLatestIntent({ intent, confidence });
       }
     };
     setWs(socket);
