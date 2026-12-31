@@ -237,6 +237,54 @@ static void test_edf_header_full_width_fields(void)
     if (ok) PASS();
 }
 
+/* Read the 44-byte reserved field at offset 192 of an EDF or BDF header. */
+static bool reserved_field_is(const char *path, const char *want)
+{
+    char field[45] = "", padded[45];
+    snprintf(padded, sizeof(padded), "%-44s", want);
+    FILE *fp = fopen(path, "rb");
+    if (!fp) return false;
+    bool ok = fseek(fp, 192, SEEK_SET) == 0 && fread(field, 1, 44, fp) == 44;
+    fclose(fp);
+    return ok && strcmp(field, padded) == 0;
+}
+
+/* "EDF+C" and "BDF+C" promise an annotations signal. Standard readers refuse
+ * a file that makes the promise and has none. */
+static void test_edf_bdf_plus_marker_needs_annotations_signal(void)
+{
+    TEST(edf_bdf_plus_marker_needs_annotations);
+    const char *path = "eni_test_plus_marker.tmp";
+    eni_data_header_t hdr;
+    fill_full_width_header(&hdr);
+    static eni_edf_file_t edf;
+    eni_bdf_file_t bdf;
+
+    assert(eni_edf_create(&edf, path, &hdr) == ENI_OK);
+    assert(eni_edf_finalize(&edf) == ENI_OK);
+    bool edf_plain = reserved_field_is(path, "");
+    assert(eni_bdf_create(&bdf, path, &hdr) == ENI_OK);
+    assert(eni_bdf_finalize(&bdf) == ENI_OK);
+    bool bdf_plain = reserved_field_is(path, "24BIT");
+
+    hdr.num_channels = 2;
+    hdr.channels[1] = hdr.channels[0];
+    strcpy(hdr.channels[1].label, "EDF Annotations");
+    assert(eni_edf_create(&edf, path, &hdr) == ENI_OK);
+    assert(eni_edf_finalize(&edf) == ENI_OK);
+    bool edf_plus = reserved_field_is(path, "EDF+C");
+    strcpy(hdr.channels[1].label, "BDF Annotations");
+    assert(eni_bdf_create(&bdf, path, &hdr) == ENI_OK);
+    assert(eni_bdf_finalize(&bdf) == ENI_OK);
+    bool bdf_plus = reserved_field_is(path, "BDF+C");
+    remove(path);
+
+    if (!edf_plain) FAIL("EDF without annotations is not marked as plain EDF");
+    else if (!bdf_plain) FAIL("BDF without annotations is not marked as plain BDF");
+    else if (!edf_plus || !bdf_plus) FAIL("a file with an annotations signal is not marked +C");
+    else PASS();
+}
+
 /* An EDF+ record's annotation signal starts with a time-keeping TAL
  * ("+0" 0x14 0x14 0x00); the record's annotations follow it, and one TAL
  * may carry several annotations that share its onset. */
@@ -984,6 +1032,7 @@ int main(void)
     test_edf_digital_physical_conversion();
     test_edf_write_read_roundtrip();
     test_edf_header_full_width_fields();
+    test_edf_bdf_plus_marker_needs_annotations_signal();
     test_edf_read_annotations_after_timekeeping_tal();
     test_edf_read_annotations_reports_oversized_text();
     test_edf_read_annotations_reports_table_full();

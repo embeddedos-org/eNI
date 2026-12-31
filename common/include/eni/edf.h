@@ -87,7 +87,8 @@ eni_status_t eni_edf_read_record(eni_edf_file_t *edf, int64_t record_idx,
 eni_status_t eni_edf_read_annotations(eni_edf_file_t *edf);
 void         eni_edf_close(eni_edf_file_t *edf);
 
-/* Writing */
+/* Writing. The file is marked EDF+C when a channel is labelled
+ * "EDF Annotations", which EDF+ requires, and plain EDF otherwise. */
 eni_status_t eni_edf_create(eni_edf_file_t *edf, const char *path,
                              const eni_data_header_t *header);
 /* Append exactly one data record.

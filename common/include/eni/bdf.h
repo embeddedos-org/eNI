@@ -27,6 +27,8 @@ eni_status_t eni_bdf_read_record(eni_bdf_file_t *bdf, int64_t record_idx,
                                   double *samples, int max_samples);
 void         eni_bdf_close(eni_bdf_file_t *bdf);
 
+/* The file is marked BDF+C when a channel is labelled "BDF Annotations",
+ * which BDF+ requires, and plain BDF otherwise. */
 eni_status_t eni_bdf_create(eni_bdf_file_t *bdf, const char *path,
                              const eni_data_header_t *header);
 /* Append exactly one data record.
