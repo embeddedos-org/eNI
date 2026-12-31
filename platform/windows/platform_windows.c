@@ -131,7 +131,7 @@ void eni_condvar_destroy(eni_condvar_t *cv)
 static DWORD WINAPI win_thread_wrapper(LPVOID param)
 {
     eni_thread_t *thr = (eni_thread_t *)param;
-    thr->func(thr->arg);
+    thr->retval = thr->func(thr->arg);
     return 0;
 }
 
@@ -140,6 +140,7 @@ eni_status_t eni_thread_create(eni_thread_t *thr, eni_thread_func_t func, void *
     if (!thr || !func) return ENI_ERR_INVALID;
     thr->func = func;
     thr->arg  = arg;
+    thr->retval = NULL;
     thr->handle = CreateThread(NULL, 0, win_thread_wrapper, thr, 0, NULL);
     return thr->handle ? ENI_OK : ENI_ERR_RUNTIME;
 }
@@ -151,7 +152,7 @@ eni_status_t eni_thread_join(eni_thread_t *thr, void **retval)
     if (rc != WAIT_OBJECT_0) return ENI_ERR_RUNTIME;
     CloseHandle(thr->handle);
     thr->handle = NULL;
-    if (retval) *retval = NULL;
+    if (retval) *retval = thr->retval;
     return ENI_OK;
 }
 
