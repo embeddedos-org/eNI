@@ -352,6 +352,10 @@ class Decoder:
             Dict with:
                 intent: str — decoded intent label
                 confidence: float — confidence score [0, 1]
+
+        An error from a loaded model is raised, not hidden: the energy
+        decoder below knows only idle, focus and relax, so its answer is no
+        substitute for the model's.
         """
         if not self._dsp._initialized:
             self._dsp.init()
@@ -371,20 +375,17 @@ class Decoder:
 
         # Step 3: Model inference if available
         if self._model._loaded:
-            try:
-                result = self._model.predict(features)
-                class_id = result["class_id"]
-                confidence = result["confidence"]
+            result = self._model.predict(features)
+            class_id = result["class_id"]
+            confidence = result["confidence"]
 
-                # Map to label
-                if class_id < len(self._labels):
-                    intent = self._labels[class_id]
-                else:
-                    intent = f"class_{class_id}"
+            # Map to label
+            if class_id < len(self._labels):
+                intent = self._labels[class_id]
+            else:
+                intent = f"class_{class_id}"
 
-                return {"intent": intent, "confidence": confidence}
-            except Exception:
-                pass  # Fall through to energy-based decoding
+            return {"intent": intent, "confidence": confidence}
 
         # Fallback: energy-based decoding (no model needed)
         # Use relative alpha power as a simple focus/relax detector

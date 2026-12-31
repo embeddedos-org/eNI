@@ -61,6 +61,20 @@ class TestDecoder(unittest.TestCase):
         self.assertIn("intent", result)
         self.assertIn("confidence", result)
 
+    def test_loaded_model_failure_is_raised(self):
+        from eni.core import Decoder, ENIError
+
+        class BrokenModel:
+            _loaded = True
+
+            def predict(self, features):
+                raise ENIError("expected 32 features, got %d" % len(features))
+
+        dec = Decoder()
+        dec._model = BrokenModel()
+        with self.assertRaisesRegex(ENIError, "expected 32 features, got 5"):
+            dec.decode([0.0] * 64)
+
 
 class TestFeedbackController(unittest.TestCase):
     def test_add_rule(self):
