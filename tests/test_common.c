@@ -7,6 +7,7 @@
 #include <string.h>
 #include <assert.h>
 #include "eni/common.h"
+#include "eni/safe_string.h"
 
 static int tests_run    = 0;
 static int tests_passed = 0;
@@ -170,6 +171,207 @@ static void test_safe_snprintf(void)
     if (n != 5 || strcmp(buf, "ch-42") != 0) { FAIL("wrong text or length"); return; }
     n = eni_snprintf(buf, sizeof(buf), "%s", "0123456789");
     if (n != 10 || strcmp(buf, "0123456") != 0) { FAIL("truncation not reported"); return; }
+}
+
+/* ---------- safe_string.h ---------- */
+
+/* Fill a buffer with a canary byte so writes past the given size show. */
+#define CANARY ((char)0x5A)
+
+static int canary_intact(const char *buf, size_t from, size_t to)
+{
+    for (size_t i = from; i < to; i++)
+        if (buf[i] != CANARY) return 0;
+    return 1;
+}
+
+/* eni_strlcpy: fits, exact fit, one too long, much too long. Always
+   NUL-terminated, never writes past dest_size, returns strlen(src). */
+static void test_strlcpy_truncation(void)
+{
+    TEST(strlcpy_truncation);
+    char buf[16];
+
+    memset(buf, CANARY, sizeof(buf));
+    if (eni_strlcpy(buf, "abc", 8) != 3 || strcmp(buf, "abc") != 0) { FAIL("short copy"); return; }
+    if (!canary_intact(buf, 4, sizeof(buf)))                         { FAIL("short copy wrote past NUL"); return; }
+
+    memset(buf, CANARY, sizeof(buf));
+    if (eni_strlcpy(buf, "1234567", 8) != 7 || strcmp(buf, "1234567") != 0) { FAIL("exact fit"); return; }
+    if (!canary_intact(buf, 8, sizeof(buf)))                                 { FAIL("exact fit overran"); return; }
+
+    memset(buf, CANARY, sizeof(buf));
+    if (eni_strlcpy(buf, "12345678", 8) != 8 || strcmp(buf, "1234567") != 0) { FAIL("one too long"); return; }
+    if (!canary_intact(buf, 8, sizeof(buf)))                                  { FAIL("one too long overran"); return; }
+
+    memset(buf, CANARY, sizeof(buf));
+    if (eni_strlcpy(buf, "abcdefghijklmnopqrstuvwxyz", 8) != 26 || strcmp(buf, "abcdefg") != 0) { FAIL("long source"); return; }
+    if (!canary_intact(buf, 8, sizeof(buf)))                                                     { FAIL("long source overran"); return; }
+    PASS();
+}
+
+/* eni_strlcpy edge sizes: size 1 gives "", size 0 writes nothing, an empty
+   source gives "". */
+static void test_strlcpy_edge_sizes(void)
+{
+    TEST(strlcpy_edge_sizes);
+    char buf[8];
+
+    memset(buf, CANARY, sizeof(buf));
+    if (eni_strlcpy(buf, "abc", 1) != 3 || buf[0] != '\0') { FAIL("size 1"); return; }
+    if (!canary_intact(buf, 1, sizeof(buf)))              { FAIL("size 1 overran"); return; }
+
+    memset(buf, CANARY, sizeof(buf));
+    if (eni_strlcpy(buf, "abc", 0) != 3)      { FAIL("size 0 return"); return; }
+    if (!canary_intact(buf, 0, sizeof(buf)))  { FAIL("size 0 wrote to dest"); return; }
+
+    memset(buf, CANARY, sizeof(buf));
+    if (eni_strlcpy(buf, "", sizeof(buf)) != 0 || buf[0] != '\0') { FAIL("empty source"); return; }
+    if (!canary_intact(buf, 1, sizeof(buf)))                      { FAIL("empty source overran"); return; }
+    PASS();
+}
+
+/* eni_strlcat: append, exact fill, truncation, already full. Returns the
+   length it tried to create. */
+static void test_strlcat_truncation(void)
+{
+    TEST(strlcat_truncation);
+    char buf[16];
+
+    memset(buf, CANARY, sizeof(buf));
+    eni_strlcpy(buf, "ab", 8);
+    if (eni_strlcat(buf, "cd", 8) != 4 || strcmp(buf, "abcd") != 0) { FAIL("append"); return; }
+    if (!canary_intact(buf, 8, sizeof(buf)))                         { FAIL("append overran"); return; }
+
+    if (eni_strlcat(buf, "efg", 8) != 7 || strcmp(buf, "abcdefg") != 0) { FAIL("exact fill"); return; }
+    if (!canary_intact(buf, 8, sizeof(buf)))                             { FAIL("exact fill overran"); return; }
+
+    /* Full (strlen == size - 1): nothing fits, return still counts src. */
+    if (eni_strlcat(buf, "xyz", 8) != 10 || strcmp(buf, "abcdefg") != 0) { FAIL("append to full"); return; }
+    if (!canary_intact(buf, 8, sizeof(buf)))                              { FAIL("append to full overran"); return; }
+
+    memset(buf, CANARY, sizeof(buf));
+    eni_strlcpy(buf, "abc", 8);
+    if (eni_strlcat(buf, "defghij", 8) != 10 || strcmp(buf, "abcdefg") != 0) { FAIL("truncated append"); return; }
+    if (!canary_intact(buf, 8, sizeof(buf)))                                  { FAIL("truncated append overran"); return; }
+
+    /* Empty source leaves dest alone. */
+    if (eni_strlcat(buf, "", 8) != 7 || strcmp(buf, "abcdefg") != 0) { FAIL("empty source"); return; }
+    PASS();
+}
+
+/* eni_strlcat when dest has no NUL within dest_size (or dest_size is 0):
+   dest is left untouched and the return is dest_size + strlen(src), as
+   BSD strlcat does. */
+static void test_strlcat_unterminated_dest(void)
+{
+    TEST(strlcat_unterminated_dest);
+    char buf[16];
+    memset(buf, CANARY, sizeof(buf));
+    memcpy(buf, "abcdefgh", 9);      /* NUL at index 8 */
+
+    if (eni_strlcat(buf, "xyz", 4) != 4 + 3)    { FAIL("return for short size"); return; }
+    if (strcmp(buf, "abcdefgh") != 0)           { FAIL("dest changed"); return; }
+    if (!canary_intact(buf, 9, sizeof(buf)))    { FAIL("wrote past dest"); return; }
+
+    if (eni_strlcat(buf, "xyz", 8) != 8 + 3)    { FAIL("return when strlen == size"); return; }
+    if (strcmp(buf, "abcdefgh") != 0)           { FAIL("dest changed at strlen == size"); return; }
+
+    char empty[4] = { '\0', CANARY, CANARY, CANARY };
+    if (eni_strlcat(empty, "xyz", 0) != 3)      { FAIL("return for size 0"); return; }
+    if (empty[0] != '\0' || !canary_intact(empty, 1, sizeof(empty))) { FAIL("size 0 wrote to dest"); return; }
+    PASS();
+}
+
+/* eni_secure_zero clears exactly size bytes; size 0 clears nothing. */
+static void test_secure_zero(void)
+{
+    TEST(secure_zero);
+    char buf[8];
+    memset(buf, CANARY, sizeof(buf));
+    eni_secure_zero(buf + 1, 5);
+    if (buf[0] != CANARY)                    { FAIL("byte before cleared"); return; }
+    for (int i = 1; i < 6; i++) if (buf[i] != 0) { FAIL("byte not cleared"); return; }
+    if (!canary_intact(buf, 6, sizeof(buf))) { FAIL("byte after cleared"); return; }
+
+    memset(buf, CANARY, sizeof(buf));
+    eni_secure_zero(buf, 0);
+    if (!canary_intact(buf, 0, sizeof(buf))) { FAIL("size 0 cleared bytes"); return; }
+    PASS();
+}
+
+/* eni_memcpy_s copies up to dest_size bytes and refuses more, or NULL
+   pointers, without touching dest. */
+static void test_memcpy_s(void)
+{
+    TEST(memcpy_s);
+    char dst[8];
+    const char src[8] = { 1, 2, 3, 4, 5, 6, 7, 8 };
+
+    memset(dst, CANARY, sizeof(dst));
+    if (eni_memcpy_s(dst, sizeof(dst), src, 8) != 0 || memcmp(dst, src, 8) != 0) { FAIL("full copy"); return; }
+
+    memset(dst, CANARY, sizeof(dst));
+    if (eni_memcpy_s(dst, 4, src, 3) != 0 || memcmp(dst, src, 3) != 0) { FAIL("partial copy"); return; }
+    if (!canary_intact(dst, 3, sizeof(dst)))                            { FAIL("partial copy overran"); return; }
+
+    memset(dst, CANARY, sizeof(dst));
+    if (eni_memcpy_s(dst, 4, src, 5) != -1)   { FAIL("count > size accepted"); return; }
+    if (!canary_intact(dst, 0, sizeof(dst)))  { FAIL("refused copy wrote"); return; }
+
+    if (eni_memcpy_s(NULL, 4, src, 2) != -1)  { FAIL("NULL dest accepted"); return; }
+    if (eni_memcpy_s(dst, 4, NULL, 2) != -1)  { FAIL("NULL src accepted"); return; }
+    if (!canary_intact(dst, 0, sizeof(dst)))  { FAIL("NULL src wrote"); return; }
+
+    if (eni_memcpy_s(dst, 0, src, 0) != 0)    { FAIL("zero-length copy refused"); return; }
+    if (!canary_intact(dst, 0, sizeof(dst)))  { FAIL("zero-length copy wrote"); return; }
+    PASS();
+}
+
+/* eni_memset_s fills up to dest_size bytes and refuses more, or NULL. */
+static void test_memset_s(void)
+{
+    TEST(memset_s);
+    char dst[8];
+
+    memset(dst, CANARY, sizeof(dst));
+    if (eni_memset_s(dst, 4, 0x11, 4) != 0) { FAIL("fill to size"); return; }
+    for (int i = 0; i < 4; i++) if (dst[i] != 0x11) { FAIL("byte not filled"); return; }
+    if (!canary_intact(dst, 4, sizeof(dst))) { FAIL("fill overran"); return; }
+
+    memset(dst, CANARY, sizeof(dst));
+    if (eni_memset_s(dst, 4, 0x11, 5) != -1) { FAIL("count > size accepted"); return; }
+    if (!canary_intact(dst, 0, sizeof(dst))) { FAIL("refused fill wrote"); return; }
+
+    if (eni_memset_s(NULL, 4, 0x11, 1) != -1) { FAIL("NULL dest accepted"); return; }
+    if (eni_memset_s(dst, 0, 0x11, 0) != 0)   { FAIL("zero-length fill refused"); return; }
+    if (!canary_intact(dst, 0, sizeof(dst)))  { FAIL("zero-length fill wrote"); return; }
+    PASS();
+}
+
+static void test_ptr_valid(void)
+{
+    TEST(ptr_valid);
+    int x = 0;
+    if (eni_ptr_valid(NULL) != 0) { FAIL("NULL valid"); return; }
+    if (eni_ptr_valid(&x) != 1)   { FAIL("pointer invalid"); return; }
+    PASS();
+}
+
+/* Integration: an over-long event source copied with eni_strlcpy into a
+   field-sized buffer is cut and reported, the way callers are meant to
+   check for truncation. */
+static void test_strlcpy_into_struct_field(void)
+{
+    TEST(strlcpy_into_struct_field);
+    eni_event_t ev;
+    eni_event_init(&ev, ENI_EVENT_INTENT, "x");
+    char longsrc[sizeof(ev.source) + 10];
+    memset(longsrc, 's', sizeof(longsrc) - 1);
+    longsrc[sizeof(longsrc) - 1] = '\0';
+    size_t n = eni_strlcpy(ev.source, longsrc, sizeof(ev.source));
+    if (n < sizeof(ev.source))                       { FAIL("truncation not reported"); return; }
+    if (strlen(ev.source) != sizeof(ev.source) - 1)  { FAIL("field not filled to size - 1"); return; }
     PASS();
 }
 
@@ -186,6 +388,15 @@ int main(void)
     test_tool_registry();
     test_config_defaults();
     test_status_strings();
+    test_strlcpy_truncation();
+    test_strlcpy_edge_sizes();
+    test_strlcat_truncation();
+    test_strlcat_unterminated_dest();
+    test_secure_zero();
+    test_memcpy_s();
+    test_memset_s();
+    test_ptr_valid();
+    test_strlcpy_into_struct_field();
     test_safe_snprintf();
 
     printf("\n=== Results: %d/%d passed, %d failed ===\n",
