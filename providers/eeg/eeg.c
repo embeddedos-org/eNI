@@ -347,7 +347,13 @@ static eni_status_t eeg_prov_poll(eni_provider_t *prov, eni_event_t *ev) {
                              pkt.channel_count * sizeof(float));
 }
 
-static eni_status_t eeg_prov_start(eni_provider_t *prov) { (void)prov; return ENI_OK; }
+/* The device is chosen with eni_eeg_connect() before the provider starts. */
+static eni_status_t eeg_prov_start(eni_provider_t *prov) {
+    (void)prov;
+    if (g_eeg.initialized && g_eeg.state == ENI_EEG_STATE_STREAMING) return ENI_OK;
+    ENI_LOG_ERROR("eeg", "start failed: no device connected");
+    return ENI_ERR_CONNECT;
+}
 static eni_status_t eeg_prov_stop(eni_provider_t *prov)  { (void)prov; return ENI_OK; }
 static void eeg_prov_shutdown(eni_provider_t *prov)      { (void)prov; eni_eeg_deinit(); }
 
