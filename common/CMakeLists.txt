@@ -73,6 +73,6 @@ target_sources(eni_common PRIVATE
     src/device_manager.c
 )
 
-if(UNIX AND NOT APPLE)
+if(NOT WIN32 AND NOT APPLE)
     target_link_libraries(eni_common PRIVATE m)
 endif()
