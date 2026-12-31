@@ -741,6 +741,14 @@ if(ENI_BUILD_CLI)
     endif()
 endif()
 
+# ONI compliance layer (opt-in; built with -DENI_BUILD_ONI=ON)
+if(ENI_BUILD_ONI)
+    add_executable(eni_test_oni_compliance test_oni_compliance.c)
+    target_link_libraries(eni_test_oni_compliance PRIVATE eni_oni)
+    add_test(NAME eni_oni_compliance_tests COMMAND eni_test_oni_compliance)
+    set_tests_properties(eni_oni_compliance_tests PROPERTIES LABELS "integration")
+endif()
+
 # test_sim_api: simulation clock, EEG and BCI generators (sim/). ENI_BUILD_SIM
 # is OFF by default, so this only builds with -DENI_BUILD_SIM=ON.
 if(ENI_BUILD_SIM)

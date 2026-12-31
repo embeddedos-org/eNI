@@ -29,6 +29,10 @@ eni_oni_status_t eni_oni_start(eni_oni_context_t *ctx)
 {
     if (!ctx || !ctx->initialized) return ENI_ONI_ERR_INIT;
     if (ctx->num_streams == 0) return ENI_ONI_ERR_STREAM;
+    /* eni_oni_stop() disabled the streams; enable them again */
+    for (uint32_t i = 0; i < ctx->num_streams; i++) {
+        ctx->streams[i].enabled = 1;
+    }
     return ENI_ONI_OK;
 }
 
