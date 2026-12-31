@@ -538,6 +538,16 @@ target_link_libraries(eni_test_log_coverage PRIVATE eni_common)
 add_test(NAME eni_log_coverage_tests COMMAND eni_test_log_coverage)
 set_tests_properties(eni_log_coverage_tests PROPERTIES LABELS "unit")
 
+# test_hjorth_long: Hjorth parameters of long signals (common/math)
+add_executable(eni_test_hjorth_long test_hjorth_long.c)
+target_include_directories(eni_test_hjorth_long PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/../common/math/include)
+if(UNIX AND NOT APPLE)
+    target_link_libraries(eni_test_hjorth_long PRIVATE m)
+endif()
+add_test(NAME eni_hjorth_long_tests COMMAND eni_test_hjorth_long)
+set_tests_properties(eni_hjorth_long_tests PROPERTIES LABELS "unit")
+
 # event.c: eni_event_print all branches, overflow, null/long inputs
 add_executable(eni_test_event_coverage test_event_coverage.c)
 target_link_libraries(eni_test_event_coverage PRIVATE eni_common)
