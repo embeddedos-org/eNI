@@ -429,6 +429,17 @@ if(ENI_BUILD_STIMULATOR)
     set_tests_properties(eni_stim_safety_extended_tests PROPERTIES LABELS "unit")
 endif()
 
+# min/src/input.c: ENI-Min input stage (scripted provider + simulator)
+if(ENI_BUILD_MIN)
+    add_executable(eni_test_min_input test_min_input.c)
+    target_link_libraries(eni_test_min_input PRIVATE eni_common eni_min eni_providers)
+    if(ENI_PROVIDER_SIMULATOR)
+        target_compile_definitions(eni_test_min_input PRIVATE ENI_TEST_HAS_SIMULATOR)
+    endif()
+    add_test(NAME eni_min_input_tests COMMAND eni_test_min_input)
+    set_tests_properties(eni_min_input_tests PROPERTIES LABELS "unit")
+endif()
+
 # Full pipeline integration test
 if(ENI_BUILD_DSP AND ENI_BUILD_DECODER AND ENI_BUILD_STIMULATOR)
     add_executable(eni_test_full_pipeline integration/test_full_pipeline.c)
