@@ -124,7 +124,7 @@ endif()
 # test_fw_feedback: Feedback controller tests
 if(ENI_BUILD_STIMULATOR)
     add_executable(eni_test_fw_feedback test_fw_feedback.c)
-    target_link_libraries(eni_test_fw_feedback PRIVATE eni_common)
+    target_link_libraries(eni_test_fw_feedback PRIVATE eni_common eni_framework)
     add_test(NAME eni_fw_feedback_tests COMMAND eni_test_fw_feedback)
     set_tests_properties(eni_fw_feedback_tests PROPERTIES LABELS "unit")
 endif()
