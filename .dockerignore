@@ -1,0 +1,11 @@
+# Host build trees: their CMakeCache.txt names host paths, and CMake refuses
+# to reuse it inside the image.
+build
+build-*
+build_test
+
+.git
+**/node_modules
+**/__pycache__
+**/.venv
+**/target
