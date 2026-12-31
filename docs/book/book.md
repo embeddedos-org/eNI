@@ -1224,22 +1224,45 @@ ENI-Min is the lightweight runtime designed for resource-constrained MCU targets
 ## 14.4 API
 
 ```c
-#include "eni_min/signal_processor.h"
-#include "eni_min/decoder.h"
-#include "eni_min/feedback.h"
+#include "eni_min/service.h"
+#include "simulator.h"
 
-// Initialize minimal runtime
-eni_min_init();
+static eni_status_t on_select(const eni_tool_call_t *call, eni_tool_result_t *result)
+{
+    (void)call;
+    (void)result;
+    /* act on the intent */
+    return ENI_OK;
+}
 
-// Process incoming samples
-eni_min_process(samples, count);
+int main(void)
+{
+    static eni_min_service_t svc;
+    eni_config_t cfg;
 
-// Check for decoded events
-eni_min_event_t event;
-if (eni_min_poll_event(&event)) {
-    handle_event(&event);
+    // Initialize the runtime with one provider
+    eni_config_load_defaults(&cfg, ENI_VARIANT_MIN);
+    if (eni_min_service_init(&svc, &cfg, &eni_provider_simulator_ops) != ENI_OK)
+        return 1;
+
+    // Map the "select" intent to a tool
+    eni_tool_entry_t tool = { .name = "ui.select", .exec = on_select };
+    eni_min_tool_bridge_register(&svc.tool_bridge, &tool);
+    eni_min_mapper_add(&svc.mapper, "select", "ui.select");
+
+    // Each tick polls the provider once and handles at most one event
+    if (eni_min_service_start(&svc) == ENI_OK) {
+        for (int i = 0; i < 100; i++)
+            eni_min_service_tick(&svc);
+    }
+
+    eni_min_service_stats(&svc);
+    eni_min_service_shutdown(&svc);
+    return 0;
 }
 ```
+
+To decode raw samples instead of ready-made intents, also initialize `svc.signal_processor` and `svc.decoder` before the start. `eni run-min --eeg` in `cli/main.c` is a complete example.
 
 ---
 
@@ -1252,37 +1275,63 @@ ENI-Framework is the full-featured runtime for application processors (Cortex-A,
 ## 15.2 Pipeline Orchestration
 
 ```c
-#include "eni_fw/signal_processor.h"
-#include "eni_fw/decoder.h"
-#include "eni_fw/feedback.h"
+#include "eni_fw/service.h"
+#include "simulator.h"
 
-eni_fw_config_t fw_cfg = {
-    .providers      = {"neuralink", "eeg"},
-    .provider_count = 2,
-    .dsp_pipeline   = &pipeline,
-    .nn_model       = &model,
-    .decoder        = &decoder,
-    .feedback       = &feedback,
-    .eipc_enabled   = 1,
-};
+static eni_status_t on_select(const eni_tool_call_t *call, eni_tool_result_t *result)
+{
+    (void)call;
+    (void)result;
+    /* act on the intent */
+    return ENI_OK;
+}
 
-eni_fw_init(&fw_cfg);
-eni_fw_start();
+int main(void)
+{
+    static eni_fw_service_t svc;
+    eni_config_t cfg;
 
-// The framework manages the processing loop internally
-// Intents are delivered via callback or EIPC
+    eni_config_load_defaults(&cfg, ENI_VARIANT_FRAMEWORK);
+    if (eni_fw_service_init(&svc, &cfg) != ENI_OK)
+        return 1;
+    eni_fw_service_add_provider(&svc, &eni_provider_simulator_ops, "simulator");
+
+    // The framework runs the tool that has the name of the intent
+    eni_tool_entry_t tool = { .name = "select", .exec = on_select };
+    eni_fw_orchestrator_register_tool(&svc.orchestrator, &tool);
+
+    // The application drives the loop: one event per tick
+    if (eni_fw_service_start(&svc) == ENI_OK) {
+        for (int i = 0; i < 100; i++)
+            eni_fw_service_tick(&svc);
+    }
+
+    eni_fw_service_stats(&svc);
+    eni_fw_service_shutdown(&svc);
+    return 0;
+}
 ```
+
+The service handles providers, routing, policy, tools and connectors. It has no DSP or decoder stage: `eni_fw_signal_processor_t`, `eni_fw_decoder_t` and `eni_fw_feedback_t` are separate components that the application calls.
 
 ## 15.3 Multi-Provider Support
 
-ENI-Framework can acquire data from multiple providers simultaneously, fusing signals for more robust intent decoding:
+A framework service accepts up to 16 providers. Call `eni_fw_service_add_provider()` once for each, before `eni_fw_service_start()`. Every event keeps the name of its source in `ev.source`. The service does not fuse the signals of different providers.
+
+To combine several decoders into one decision, use the weighted ensemble in `eni_fw/decoder.h`:
 
 ```c
-// Provider fusion configuration
-eni_fw_fusion_config_t fusion = {
-    .strategy = ENI_FUSION_WEIGHTED_AVG,
-    .weights  = {0.7f, 0.3f},  // Neuralink weight, EEG weight
-};
+#include "eni_fw/decoder.h"
+
+eni_status_t setup_decoder(eni_fw_decoder_t *dec)
+{
+    eni_decoder_config_t cfg = { .num_classes = 4 };
+
+    eni_status_t st = eni_fw_decoder_init(dec, &eni_decoder_energy_ops, &cfg);
+    if (st != ENI_OK) return st;
+    // The first decoder has weight 1. The weights are normalized to a sum of 1.
+    return eni_fw_decoder_add_ensemble(dec, &eni_decoder_nn_ops, &cfg, 0.5f);
+}
 ```
 
 ---
