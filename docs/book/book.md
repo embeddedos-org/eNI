@@ -1461,10 +1461,9 @@ cmake --build build-arm64
 
 ```bash
 cmake -B build-cm4 \
-  -DCMAKE_C_COMPILER=arm-none-eabi-gcc \
-  -DCMAKE_SYSTEM_NAME=Generic \
-  -DENI_BUILD_MIN=ON \
-  -DENI_BUILD_FRAMEWORK=OFF
+  -DCMAKE_TOOLCHAIN_FILE=cmake/toolchain-arm-cortex-m4.cmake \
+  -DENI_BUILD_FRAMEWORK=OFF \
+  -DENI_BUILD_CLI=OFF
 cmake --build build-cm4
 ```
 
@@ -1474,11 +1473,10 @@ cmake --build build-cm4
 |---|---|
 | `libeni_common.a` | Common layer static library |
 | `libeni_min.a` | ENI-Min static library |
-| `libeni_fw.a` | ENI-Framework static library |
-| `libeni_neuralink.a` | Neuralink provider library |
-| `libeni_eeg.a` | EEG provider library |
-| `libeni_sim.a` | Simulator provider library |
-| `eni_cli` | CLI tool executable |
+| `libeni_framework.a` | ENI-Framework static library |
+| `libeni_providers.a` | All enabled providers |
+| `libeni_platform.a` | Threads, mutexes and time for the target platform |
+| `eni` | CLI tool executable (`build/cli/eni`) |
 
 ---
 
@@ -1492,14 +1490,14 @@ ENI uses CTest with custom C test harnesses. Tests are enabled with `-DENI_BUILD
 
 | Test Suite | File | Coverage |
 |---|---|---|
-| `test_dsp` | `tests/test_dsp.c` | FIR/IIR filters, FFT, spectral analysis |
-| `test_nn` | `tests/test_nn.c` | Dense layers, activations, forward pass |
-| `test_decoder` | `tests/test_decoder.c` | Feature extraction, intent classification |
-| `test_provider_eeg` | `tests/test_provider_eeg.c` | EEG provider init, channel read, band power |
-| `test_stimulator` | `tests/test_stimulator.c` | Waveform generation, charge balancing |
-| `test_stim_safety` | `tests/test_stim_safety.c` | Charge limits, impedance checks, emergency stop |
-| `test_bci_pipeline` | `tests/test_bci_pipeline.c` | End-to-end BCI pipeline |
-| `test_event_feedback` | `tests/test_event_feedback.c` | Event dispatch, feedback loop |
+| `eni_dsp_tests` | `tests/test_dsp.c` | FFT, power spectral density, band power, epochs, features |
+| `eni_nn_tests` | `tests/test_nn.c` | Dense layers, activations, forward pass |
+| `eni_decoder_tests` | `tests/test_decoder.c` | Feature extraction, intent classification |
+| `eni_provider_eeg_tests` | `tests/test_provider_eeg.c` | Simulated EEG provider: init, connect, packets, filter |
+| `eni_stimulator_tests` | `tests/test_stimulator.c` | Simulated stimulator: init, stimulate, stop |
+| `eni_stim_safety_tests` | `tests/test_stim_safety.c` | Amplitude, duration, interval and daily count limits |
+| `eni_bci_pipeline_tests` | `tests/test_bci_pipeline.c` | End-to-end BCI pipeline |
+| `eni_event_feedback_tests` | `tests/test_event_feedback.c` | Event dispatch, feedback loop |
 
 ## 19.3 Running Tests
 
@@ -1512,7 +1510,7 @@ cmake --build build
 ctest --test-dir build --output-on-failure
 
 # Run specific test
-ctest --test-dir build -R test_dsp --output-on-failure
+ctest --test-dir build -R eni_dsp_tests --output-on-failure
 
 # Verbose output
 ctest --test-dir build -V
