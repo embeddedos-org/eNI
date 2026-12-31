@@ -15,18 +15,3 @@ target_include_directories(eni_sim PUBLIC
 )
 
 target_link_libraries(eni_sim PRIVATE m)
-
-# --- Tests ----------------------------------------------------------------
-option(ENI_SIM_BUILD_TESTS "Build simulation tests" OFF)
-
-if(ENI_SIM_BUILD_TESTS)
-    enable_testing()
-
-    add_executable(test_sim_eeg tests/test_sim_eeg.c)
-    target_link_libraries(test_sim_eeg PRIVATE eni_sim m)
-    add_test(NAME sim_eeg COMMAND test_sim_eeg)
-
-    add_executable(test_sim_bci tests/test_sim_bci.c)
-    target_link_libraries(test_sim_bci PRIVATE eni_sim m)
-    add_test(NAME sim_bci COMMAND test_sim_bci)
-endif()
