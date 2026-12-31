@@ -95,7 +95,9 @@ static inline q15_t eni_q15_neg(q15_t x) {
 }
 
 static inline q15_t eni_q15_shift_left(q15_t x, int shift) {
-    int32_t result = (int32_t)x << shift;
+    /* 64 bits hold any q15_t shifted by up to 31; 32 bits overflow from a
+     * shift of 17 on. Multiplying avoids shifting a negative value. */
+    int64_t result = (int64_t)x * ((int64_t)1 << shift);
     if (result > Q15_MAX) return Q15_MAX;
     if (result < Q15_MIN) return Q15_MIN;
     return (q15_t)result;

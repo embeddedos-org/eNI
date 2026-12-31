@@ -544,6 +544,16 @@ target_link_libraries(eni_test_event_coverage PRIVATE eni_common)
 add_test(NAME eni_event_coverage_tests COMMAND eni_test_event_coverage)
 set_tests_properties(eni_event_coverage_tests PROPERTIES LABELS "unit")
 
+# test_q15_shift: saturating Q15 left shift (common/math)
+add_executable(eni_test_q15_shift test_q15_shift.c)
+target_include_directories(eni_test_q15_shift PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/../common/math/include)
+if(UNIX AND NOT APPLE)
+    target_link_libraries(eni_test_q15_shift PRIVATE m)
+endif()
+add_test(NAME eni_q15_shift_tests COMMAND eni_test_q15_shift)
+set_tests_properties(eni_q15_shift_tests PROPERTIES LABELS "unit")
+
 # xdf.c: XDF stream headers, samples, clock offsets, limits, error paths
 if(ENI_BUILD_DATA_FORMATS)
     add_executable(eni_test_xdf test_xdf.c)
