@@ -514,6 +514,17 @@ target_link_libraries(eni_test_policy_coverage PRIVATE eni_common)
 add_test(NAME eni_policy_coverage_tests COMMAND eni_test_policy_coverage)
 set_tests_properties(eni_policy_coverage_tests PROPERTIES LABELS "unit")
 
+# bdf.c: BDF+ round trip, 24-bit samples, header fields, error paths
+if(ENI_BUILD_DATA_FORMATS)
+    add_executable(eni_test_bdf test_bdf.c)
+    target_link_libraries(eni_test_bdf PRIVATE eni_common)
+    if(UNIX AND NOT APPLE)
+        target_link_libraries(eni_test_bdf PRIVATE m)
+    endif()
+    add_test(NAME eni_bdf_tests COMMAND eni_test_bdf)
+    set_tests_properties(eni_bdf_tests PROPERTIES LABELS "unit")
+endif()
+
 # ============================================================
 # Integration Tests: End-to-End Workflows
 # ============================================================
