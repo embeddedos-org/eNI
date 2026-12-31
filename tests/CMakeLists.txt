@@ -531,6 +531,14 @@ if(ENI_BUILD_SESSION)
     endif()
 endif()
 
+# eni_format.c: native format round trip, chunk layout, skipped chunks, error paths
+if(ENI_BUILD_DATA_FORMATS)
+    add_executable(eni_test_eni_format test_eni_format.c)
+    target_link_libraries(eni_test_eni_format PRIVATE eni_common)
+    add_test(NAME eni_eni_format_tests COMMAND eni_test_eni_format)
+    set_tests_properties(eni_eni_format_tests PROPERTIES LABELS "unit")
+endif()
+
 # Minimal session debug test (always builds)
 if(ENI_BUILD_SESSION)
     add_executable(eni_test_mini_session test_mini_session.c)
