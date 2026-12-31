@@ -37,6 +37,35 @@ static void test_local_buffer_raw(void)
     PASS();
 }
 
+static void test_packet_size_limit(void)
+{
+    TEST(stream_packet_size_limit);
+    enum { MAX_SAMPLES = ENI_STREAM_MAX_PACKET_SIZE / 4 };
+    static float samples[MAX_SAMPLES + 1];
+    static const eni_stream_compress_t modes[] = {ENI_STREAM_COMPRESS_NONE, ENI_STREAM_COMPRESS_DELTA};
+    static const eni_stream_status_t refused[] = {ENI_STREAM_ERR_SEND, ENI_STREAM_ERR_COMPRESS};
+
+    for (int m = 0; m < 2; m++) {
+        eni_stream_config_t cfg;
+        memset(&cfg, 0, sizeof(cfg));
+        cfg.compression = modes[m];
+        assert(eni_stream_init(&session, &cfg) == ENI_STREAM_OK);
+        assert(eni_stream_connect(&session) == ENI_STREAM_OK);
+
+        /* One sample too many is refused, not cut, and uses no sequence number */
+        assert(eni_stream_send(&session, samples, MAX_SAMPLES + 1, 0u) == refused[m]);
+        assert(eni_stream_send(&session, samples, MAX_SAMPLES, 0u) == ENI_STREAM_OK);
+        assert(session.ring[0].sequence == 0u);
+
+        uint64_t bytes = 0;
+        uint32_t packets = 0;
+        eni_stream_get_stats(&session, &bytes, &packets, NULL);
+        assert(bytes == ENI_STREAM_MAX_PACKET_SIZE && packets == 1u);
+        eni_stream_deinit(&session);
+    }
+    PASS();
+}
+
 static void test_local_buffer_delta(void)
 {
     TEST(stream_local_buffer_delta);
@@ -92,6 +121,7 @@ int main(void)
 {
     printf("=== EIPC Streaming Tests ===\n");
     test_local_buffer_raw();
+    test_packet_size_limit();
     test_local_buffer_delta();
     test_connect_refused();
     test_null_args();
