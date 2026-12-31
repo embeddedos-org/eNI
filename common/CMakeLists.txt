@@ -66,6 +66,11 @@ if(ENI_BUILD_SESSION)
     target_compile_definitions(eni_common PUBLIC ENI_HAS_SESSION)
 endif()
 
+# session, calibration, recorder, player, mempool, recovery and device_manager
+# call eni_platform (mutexes, threads, time). eni_platform links eni_common in
+# turn; CMake repeats static libraries on the link line for such a cycle.
+target_link_libraries(eni_common PUBLIC eni_platform)
+
 # Production hardening modules
 target_sources(eni_common PRIVATE
     src/recovery.c

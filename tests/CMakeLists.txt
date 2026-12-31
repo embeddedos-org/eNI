@@ -514,7 +514,8 @@ endif()
 # Session, calibration, profile tests
 if(ENI_BUILD_SESSION)
     add_executable(eni_test_session_calibration test_session_calibration.c)
-    target_link_libraries(eni_test_session_calibration PRIVATE eni_common eni_platform)
+    # Links eni_common alone: it must bring in eni_platform, which session.c needs.
+    target_link_libraries(eni_test_session_calibration PRIVATE eni_common)
     if(UNIX AND NOT APPLE)
         target_link_libraries(eni_test_session_calibration PRIVATE m)
     endif()
