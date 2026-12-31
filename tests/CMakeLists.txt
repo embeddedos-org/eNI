@@ -284,6 +284,16 @@ if(ENI_PROVIDER_STIMULATOR_SIM AND ENI_BUILD_STIMULATOR)
     set_tests_properties(eni_stimulator_tests PROPERTIES LABELS "unit")
 endif()
 
+# test_feedback_loop: multi-modal feedback loop. No library builds
+# common/feedback/src, so the source is compiled into the test.
+add_executable(eni_test_feedback_loop
+    test_feedback_loop.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/../common/feedback/src/feedback_loop.c)
+target_include_directories(eni_test_feedback_loop PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/../common/feedback/include)
+add_test(NAME eni_feedback_loop_tests COMMAND eni_test_feedback_loop)
+set_tests_properties(eni_feedback_loop_tests PROPERTIES LABELS "unit")
+
 # test_stim_safety: Stimulation safety system
 if(ENI_BUILD_STIMULATOR)
     add_executable(eni_test_stim_safety test_stim_safety.c)
