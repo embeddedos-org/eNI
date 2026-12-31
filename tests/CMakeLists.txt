@@ -49,6 +49,19 @@ if(ENI_BUILD_DECODER)
     set_tests_properties(eni_fw_decoder_ensemble_tests PROPERTIES LABELS "unit")
 endif()
 
+# test_feedback_loop_limits: amplitude limits of the feedback loop. No library
+# builds common/feedback/src, so compile the source into the test.
+add_executable(eni_test_feedback_loop_limits
+    test_feedback_loop_limits.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/../common/feedback/src/feedback_loop.c)
+target_include_directories(eni_test_feedback_loop_limits PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/../common/feedback/include)
+if(UNIX AND NOT APPLE)
+    target_link_libraries(eni_test_feedback_loop_limits PRIVATE m)
+endif()
+add_test(NAME eni_feedback_loop_limits_tests COMMAND eni_test_feedback_loop_limits)
+set_tests_properties(eni_feedback_loop_limits_tests PROPERTIES LABELS "unit")
+
 add_executable(eni_test_providers test_providers.c)
 target_link_libraries(eni_test_providers PRIVATE eni_common eni_providers)
 add_test(NAME eni_provider_tests COMMAND eni_test_providers)
