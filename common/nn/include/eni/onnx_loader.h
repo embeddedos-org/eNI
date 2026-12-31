@@ -83,7 +83,8 @@ typedef struct {
     uint32_t        output_count;
     uint32_t        weight_idx;     /**< Index into tensor table, or UINT32_MAX. */
     uint32_t        bias_idx;
-    /* Conv/Pool attributes */
+    /* Conv/Pool attributes, first spatial axis: kernel_shape[0] (0 if the
+     * node has none), strides[0] and pads[0] */
     uint32_t        kernel_size;
     uint32_t        stride;
     uint32_t        padding;
