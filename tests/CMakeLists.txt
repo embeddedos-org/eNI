@@ -423,6 +423,12 @@ if(ENI_BUILD_DECODER)
     set_tests_properties(eni_decoder_extended_tests PROPERTIES LABELS "unit")
 endif()
 
+# ROS 2 support setup, compiled against the stand-in for rclc in mocks/ros2
+add_executable(eni_test_ros2_support test_ros2_support.c)
+target_include_directories(eni_test_ros2_support PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/mocks/ros2)
+add_test(NAME eni_ros2_support_tests COMMAND eni_test_ros2_support)
+set_tests_properties(eni_ros2_support_tests PROPERTIES LABELS "integration")
+
 # Provider lifecycle tests
 add_executable(eni_test_provider_lifecycle test_provider_lifecycle.c)
 target_link_libraries(eni_test_provider_lifecycle PRIVATE eni_common eni_test_mocks)

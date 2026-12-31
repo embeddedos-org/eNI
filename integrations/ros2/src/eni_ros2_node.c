@@ -61,15 +61,8 @@ int eni_ros2_init(eni_ros2_node_t *node, const eni_ros2_config_t *config)
 #ifdef ENI_HAS_ROS2
     node->allocator = rcl_get_default_allocator();
 
-    /* Initialize RCL support */
-    rcl_init_options_t init_options = rcl_get_zero_initialized_init_options();
-    rcl_ret_t rc = rcl_init_options_init(&init_options, node->allocator);
-    if (rc != RCL_RET_OK) {
-        printf("[ROS2] Failed to init options: %d\n", (int)rc);
-        return -1;
-    }
-
-    rc = rclc_support_init(&node->support, 0, NULL, &init_options);
+    /* Initialize RCL support, with default init options */
+    rcl_ret_t rc = rclc_support_init(&node->support, 0, NULL, &node->allocator);
     if (rc != RCL_RET_OK) {
         printf("[ROS2] Failed to init support: %d\n", (int)rc);
         return -1;
