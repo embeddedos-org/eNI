@@ -61,13 +61,37 @@ static void trim_whitespace(char *s)
     *(end + 1) = '\0';
 }
 
+static void warn_ignored(const char *key, const char *value)
+{
+    ENI_LOG_WARN("config", "ignoring invalid value '%s' for %s", value, key);
+}
+
+/* Parse a number that is not negative. Anything else keeps the current
+ * setting: read as 0, a typing error in confidence_threshold ("0,8") would
+ * let every intent through. A comment may follow the number. */
+static bool parse_number(const char *key, const char *value, double *out)
+{
+    char *end;
+    double v = strtod(value, &end);
+    if (end == value || !strchr(" \t#;", *end) || /* also finds the final NUL */
+        !(v >= 0.0 && v <= 2147483647.0)) {
+        warn_ignored(key, value);
+        return false;
+    }
+    *out = v;
+    return true;
+}
+
 static void config_apply_kv(eni_config_t *cfg, const char *key, const char *value)
 {
+    double num;
     if (strcmp(key, "variant") == 0) {
         if (strcmp(value, "min") == 0)
             cfg->variant = ENI_VARIANT_MIN;
         else if (strcmp(value, "framework") == 0)
             cfg->variant = ENI_VARIANT_FRAMEWORK;
+        else
+            warn_ignored(key, value);
     } else if (strcmp(key, "mode") == 0) {
         if (strcmp(value, "intent") == 0)
             cfg->mode = ENI_MODE_INTENT;
@@ -77,25 +101,27 @@ static void config_apply_kv(eni_config_t *cfg, const char *key, const char *valu
             cfg->mode = ENI_MODE_RAW;
         else if (strcmp(value, "features_intent") == 0)
             cfg->mode = ENI_MODE_FEATURES_INTENT;
+        else
+            warn_ignored(key, value);
     } else if (strcmp(key, "confidence_threshold") == 0) {
-        cfg->filter.min_confidence = (float)strtod(value, NULL);
+        if (parse_number(key, value, &num)) cfg->filter.min_confidence = (float)num;
     } else if (strcmp(key, "debounce_ms") == 0) {
-        cfg->filter.debounce_ms = (uint32_t)strtol(value, NULL, 10);
+        if (parse_number(key, value, &num)) cfg->filter.debounce_ms = (uint32_t)num;
     } else if (strcmp(key, "max_providers") == 0) {
         int n = (int)strtol(value, NULL, 10);
         cfg->provider_count = (n > 0 && n <= ENI_CONFIG_MAX_PROVIDERS) ? n : 0;
     } else if (strcmp(key, "default_deny") == 0) {
         cfg->policy.require_confirmation = (strcmp(value, "true") == 0);
     } else if (strcmp(key, "epoch_size") == 0) {
-        cfg->dsp.epoch_size = (uint32_t)strtol(value, NULL, 10);
+        if (parse_number(key, value, &num)) cfg->dsp.epoch_size = (uint32_t)num;
     } else if (strcmp(key, "sample_rate") == 0) {
-        cfg->dsp.sample_rate = (uint32_t)strtol(value, NULL, 10);
+        if (parse_number(key, value, &num)) cfg->dsp.sample_rate = (uint32_t)num;
     } else if (strcmp(key, "artifact_threshold") == 0) {
-        cfg->dsp.artifact_threshold = (float)strtod(value, NULL);
+        if (parse_number(key, value, &num)) cfg->dsp.artifact_threshold = (float)num;
     } else if (strcmp(key, "model_path") == 0) {
         strncpy(cfg->decoder.model_path, value, sizeof(cfg->decoder.model_path) - 1);
     } else if (strcmp(key, "num_classes") == 0) {
-        cfg->decoder.num_classes = (int)strtol(value, NULL, 10);
+        if (parse_number(key, value, &num)) cfg->decoder.num_classes = (int)num;
     }
 }
 
