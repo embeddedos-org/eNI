@@ -6,6 +6,19 @@
 #include <stdarg.h>
 #include <time.h>
 
+/* A line is written in several calls. Hold the stream's own lock across them,
+ * so that lines from different threads do not mix. */
+#if defined(_WIN32)
+  #define LOG_LOCK(fp)   _lock_file(fp)
+  #define LOG_UNLOCK(fp) _unlock_file(fp)
+#elif defined(__APPLE__) || defined(__linux__) || defined(__unix__)
+  #define LOG_LOCK(fp)   flockfile(fp)
+  #define LOG_UNLOCK(fp) funlockfile(fp)
+#else /* bare metal: single-threaded */
+  #define LOG_LOCK(fp)   ((void)(fp))
+  #define LOG_UNLOCK(fp) ((void)(fp))
+#endif
+
 static eni_log_level_t s_log_level = ENI_LOG_INFO;
 static FILE           *s_log_out   = NULL;
 
@@ -37,6 +50,8 @@ void eni_log_write(eni_log_level_t level, const char *module, // NOLINT(bugprone
     default:            level_str = "???";   break;
     }
 
+    LOG_LOCK(out);
+
     time_t now = time(NULL);
     struct tm *t = localtime(&now);
     (void)fprintf(out, "%04d-%02d-%02d %02d:%02d:%02d [%s] [%s] ",
@@ -51,4 +66,6 @@ void eni_log_write(eni_log_level_t level, const char *module, // NOLINT(bugprone
 
     (void)fprintf(out, "\n");
     (void)fflush(out);
+
+    LOG_UNLOCK(out);
 }
