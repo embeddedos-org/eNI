@@ -47,6 +47,9 @@ typedef struct {
     uint64_t             records_written;
 } eni_recorder_t;
 
+/* The recorder writes samples in the order they are pushed. EDF stores a record
+ * channel by channel, so push all samples_per_record samples of channel 0,
+ * then those of channel 1, and so on; do not interleave the channels. */
 eni_status_t eni_recorder_init(eni_recorder_t *rec, eni_data_format_t format,
                                 const eni_data_header_t *header);
 eni_status_t eni_recorder_start(eni_recorder_t *rec, const char *path);
