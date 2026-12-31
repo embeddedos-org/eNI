@@ -7,6 +7,10 @@
 
 #include "eni/types.h"
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 #define ENI_TOOL_NAME_MAX   64
 #define ENI_TOOL_MAX_ARGS   16
 #define ENI_TOOL_RESULT_MAX 4096
@@ -48,5 +52,9 @@ eni_tool_entry_t *eni_tool_find(eni_tool_registry_t *reg, const char *name);
 eni_status_t     eni_tool_exec(eni_tool_registry_t *reg, const eni_tool_call_t *call,
                                eni_tool_result_t *result);
 void             eni_tool_registry_list(const eni_tool_registry_t *reg);
+
+#ifdef __cplusplus
+}
+#endif
 
 #endif /* ENI_TOOL_CALL_H */

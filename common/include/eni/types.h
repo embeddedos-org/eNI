@@ -9,6 +9,10 @@
 #include <stddef.h>
 #include <stdbool.h>
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 typedef enum {
     ENI_OK = 0,
     ENI_ERR_NOMEM,
@@ -83,5 +87,9 @@ typedef enum {
 
 const char     *eni_status_str(eni_status_t status);
 eni_timestamp_t eni_timestamp_now(void);
+
+#ifdef __cplusplus
+}
+#endif
 
 #endif /* ENI_TYPES_H */

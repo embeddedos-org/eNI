@@ -11,6 +11,10 @@
 
 #include "eipc.h"
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 typedef enum {
     ENI_EIPC_MODE_FORWARD,
     ENI_EIPC_MODE_DUAL,
@@ -37,6 +41,10 @@ eni_status_t eni_eipc_bridge_send_tool_request(eni_eipc_bridge_t *bridge,
 eni_status_t eni_eipc_bridge_poll_ack(eni_eipc_bridge_t *bridge);
 void         eni_eipc_bridge_close(eni_eipc_bridge_t *bridge);
 void         eni_eipc_bridge_stats(const eni_eipc_bridge_t *bridge);
+
+#ifdef __cplusplus
+}
+#endif
 
 #endif /* ENI_EIPC_ENABLED */
 #endif /* ENI_EIPC_BRIDGE_H */
