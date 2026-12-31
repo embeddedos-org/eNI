@@ -741,6 +741,18 @@ if(ENI_BUILD_CLI)
     endif()
 endif()
 
+# test_sim_api: simulation clock, EEG and BCI generators (sim/). ENI_BUILD_SIM
+# is OFF by default, so this only builds with -DENI_BUILD_SIM=ON.
+if(ENI_BUILD_SIM)
+    add_executable(eni_test_sim_api test_sim_api.c)
+    target_link_libraries(eni_test_sim_api PRIVATE eni_sim)
+    if(UNIX AND NOT APPLE)
+        target_link_libraries(eni_test_sim_api PRIVATE m)
+    endif()
+    add_test(NAME eni_sim_api_tests COMMAND eni_test_sim_api)
+    set_tests_properties(eni_sim_api_tests PROPERTIES LABELS "unit")
+endif()
+
 # EIPC streaming integration (opt-in; built with -DENI_BUILD_EIPC_STREAM=ON)
 if(ENI_BUILD_EIPC_STREAM)
     add_executable(eni_test_eipc_stream test_eipc_stream.c)
