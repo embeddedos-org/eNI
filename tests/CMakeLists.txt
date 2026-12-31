@@ -573,6 +573,19 @@ endif()
 # Integration Tests: End-to-End Workflows
 # ============================================================
 
+# test_tflite_model_check: TFLite bridge model identification (common/tinyml).
+# Nothing builds common/tinyml, so compile the source into the test.
+add_executable(eni_test_tflite_model_check
+    test_tflite_model_check.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/../common/tinyml/src/tflite_micro_bridge.c)
+target_include_directories(eni_test_tflite_model_check PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/../common/tinyml/include)
+if(UNIX AND NOT APPLE)
+    target_link_libraries(eni_test_tflite_model_check PRIVATE m)
+endif()
+add_test(NAME eni_tflite_model_check_tests COMMAND eni_test_tflite_model_check)
+set_tests_properties(eni_tflite_model_check_tests PROPERTIES LABELS "unit")
+
 # Calibration + Session lifecycle integration test
 if(ENI_BUILD_SESSION)
     add_executable(eni_test_calibration_session integration/test_calibration_session.c)
