@@ -11,6 +11,10 @@
 #define ENI_OL_MAX_BATCH        32
 #define ENI_OL_REPLAY_CAPACITY  128
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 typedef struct {
     float   learning_rate;
     float   momentum;
@@ -52,5 +56,9 @@ int     eni_ol_save_checkpoint(const eni_ol_model_t *model, void *buffer, size_t
 int     eni_ol_load_checkpoint(eni_ol_model_t *model, const void *buffer, size_t buffer_size);
 float   eni_ol_get_loss(const eni_ol_model_t *model);
 void    eni_ol_reset(eni_ol_model_t *model);
+
+#ifdef __cplusplus
+}
+#endif
 
 #endif /* ENI_ONLINE_LEARNING_H */
