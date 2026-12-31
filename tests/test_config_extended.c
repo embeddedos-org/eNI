@@ -185,6 +185,291 @@ static void test_config_defaults_null(void)
     PASS();
 }
 
+/* ── Helpers for the tests below: files in the working directory ── */
+
+/* Binary mode, so "\r\n" reaches the parser unchanged on every platform */
+static int write_cfgx(const char *path, const char *content)
+{
+    FILE *fp = fopen(path, "wb");
+    if (!fp) return -1;
+    fputs(content, fp);
+    fclose(fp);
+    return 0;
+}
+
+/* Write content to path, load it into cfg, remove the file */
+static eni_status_t load_cfgx(eni_config_t *cfg, const char *path, const char *content)
+{
+    if (write_cfgx(path, content) != 0) return ENI_ERR_IO;
+    eni_status_t rc = eni_config_load_file(cfg, path);
+    remove(path);
+    return rc;
+}
+
+#define EXPECT(cond) do { if (!(cond)) { \
+    tests_failed++; printf("[FAIL] %s:%d: %s\n", __FILE__, __LINE__, #cond); \
+    return; } } while (0)
+
+/* ── Test: init clears every field it does not set ── */
+static void test_config_init_clears_all(void)
+{
+    TEST(config_init_clears_all);
+    eni_config_t cfg;
+    memset(&cfg, 0xA5, sizeof(cfg));
+    EXPECT(eni_config_init(&cfg) == ENI_OK);
+    EXPECT(cfg.filter.min_confidence == 0.80f);
+    EXPECT(cfg.filter.debounce_ms == 100);
+    EXPECT(cfg.provider_count == 0);
+    EXPECT(cfg.providers[0].name == NULL);
+    EXPECT(cfg.policy.require_confirmation == false);
+    EXPECT(cfg.policy.allow_count == 0 && cfg.policy.deny_count == 0);
+    EXPECT(cfg.routing.max_latency_ms == 0 && cfg.routing.local_only == false);
+    EXPECT(!cfg.observability.metrics && !cfg.observability.audit && !cfg.observability.trace);
+    EXPECT(cfg.dsp.epoch_size == 0 && cfg.dsp.sample_rate == 0);
+    EXPECT(cfg.decoder.model_path[0] == '\0' && cfg.decoder.num_classes == 0);
+    EXPECT(cfg.stimulator.max_amplitude == 0.0f);
+    PASS();
+}
+
+/* ── Test: per-variant defaults, and that they replace old contents ── */
+static void test_config_defaults_details(void)
+{
+    TEST(config_defaults_details);
+    eni_config_t cfg;
+    memset(&cfg, 0xA5, sizeof(cfg));
+    EXPECT(eni_config_load_defaults(&cfg, ENI_VARIANT_MIN) == ENI_OK);
+    EXPECT(cfg.providers[0].name != NULL);
+    EXPECT(strcmp(cfg.providers[0].name, "simulator") == 0);
+    EXPECT(cfg.providers[0].transport == ENI_TRANSPORT_UNIX_SOCKET);
+    EXPECT(cfg.filter.min_confidence == 0.80f && cfg.filter.debounce_ms == 100);
+    EXPECT(cfg.routing.max_latency_ms == 0 && !cfg.routing.local_only);
+    EXPECT(!cfg.observability.metrics && !cfg.observability.audit);
+    EXPECT(cfg.decoder.model_path[0] == '\0');
+
+    memset(&cfg, 0xA5, sizeof(cfg));
+    EXPECT(eni_config_load_defaults(&cfg, ENI_VARIANT_FRAMEWORK) == ENI_OK);
+    EXPECT(cfg.provider_count == 1);
+    EXPECT(cfg.providers[0].name != NULL);
+    EXPECT(strcmp(cfg.providers[0].name, "generic-decoder") == 0);
+    EXPECT(cfg.providers[0].transport == ENI_TRANSPORT_GRPC);
+    EXPECT(cfg.routing.max_latency_ms == 20);
+    EXPECT(cfg.routing.local_only == true);
+    EXPECT(cfg.observability.trace == false);
+    EXPECT(cfg.filter.min_confidence == 0.80f && cfg.filter.debounce_ms == 100);
+    EXPECT(cfg.dsp.epoch_size == 0 && cfg.decoder.model_path[0] == '\0');
+    PASS();
+}
+
+/* ── Test: loading starts from init defaults, not the old contents ── */
+static void test_config_load_resets_first(void)
+{
+    TEST(config_load_resets_first);
+    eni_config_t cfg;
+    eni_config_load_defaults(&cfg, ENI_VARIANT_FRAMEWORK);
+    strcpy(cfg.decoder.model_path, "stale.bin");
+    cfg.dsp.epoch_size = 999;
+    EXPECT(load_cfgx(&cfg, "eni_cfgx_reset.cfg", "mode = raw\n") == ENI_OK);
+    EXPECT(cfg.mode == ENI_MODE_RAW);
+    EXPECT(cfg.variant == ENI_VARIANT_MIN);
+    EXPECT(cfg.provider_count == 0);
+    EXPECT(cfg.decoder.model_path[0] == '\0');
+    EXPECT(cfg.dsp.epoch_size == 0);
+    EXPECT(!cfg.observability.metrics);
+    EXPECT(cfg.filter.min_confidence == 0.80f && cfg.filter.debounce_ms == 100);
+    PASS();
+}
+
+/* ── Test: max_providers keeps 1..ENI_CONFIG_MAX_PROVIDERS, else 0 ── */
+static void test_config_kv_max_providers_bounds(void)
+{
+    TEST(config_kv_max_providers_bounds);
+    static const struct { const char *text; int want; } cases[] = {
+        { "max_providers = 0\n", 0 },
+        { "max_providers = 1\n", 1 },
+        { "max_providers = 8\n", ENI_CONFIG_MAX_PROVIDERS },
+        { "max_providers = 9\n", 0 },
+    };
+    for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); i++) {
+        eni_config_t cfg;
+        EXPECT(load_cfgx(&cfg, "eni_cfgx_maxprov.cfg", cases[i].text) == ENI_OK);
+        EXPECT(cfg.provider_count == cases[i].want);
+    }
+    PASS();
+}
+
+/* ── Test: lines the parser skips, and the last value of a key winning ── */
+static void test_config_kv_skipped_lines(void)
+{
+    TEST(config_kv_skipped_lines);
+    const char *content =
+        "debounce_ms = 300\n"
+        "no equals sign here\n"
+        "= 42\n"                         /* empty key */
+        "unknown_key = 7\n"
+        "debounce ms = 9\n"              /* not a known key */
+        "Mode = raw\n"                   /* keys are case-sensitive */
+        "variant = huge\n"               /* unknown value: default kept */
+        "mode = sideways\n"
+        "  ; indented comment = 1\n"
+        "  # indented comment = 1\n"
+        "num_classes = 3\n"
+        "num_classes = 5\n";             /* last one wins */
+    eni_config_t cfg;
+    EXPECT(load_cfgx(&cfg, "eni_cfgx_skip.cfg", content) == ENI_OK);
+    EXPECT(cfg.filter.debounce_ms == 300);
+    EXPECT(cfg.mode == ENI_MODE_INTENT);
+    EXPECT(cfg.variant == ENI_VARIANT_MIN);
+    EXPECT(cfg.decoder.num_classes == 5);
+    EXPECT(cfg.filter.min_confidence == 0.80f);
+    PASS();
+}
+
+/* ── Test: value text: '=' inside, CRLF endings, no final newline ── */
+static void test_config_kv_value_text(void)
+{
+    TEST(config_kv_value_text);
+    eni_config_t cfg;
+    EXPECT(load_cfgx(&cfg, "eni_cfgx_text.cfg",
+                     "model_path = a=b.bin\r\n"
+                     "mode = raw\r\n"
+                     "default_deny = true\r\n"
+                     "sample_rate = 250") == ENI_OK);
+    EXPECT(strcmp(cfg.decoder.model_path, "a=b.bin") == 0);
+    EXPECT(cfg.mode == ENI_MODE_RAW);
+    EXPECT(cfg.policy.require_confirmation == true);
+    EXPECT(cfg.dsp.sample_rate == 250);
+
+    /* default_deny is set only by "true"; a later "false" clears it */
+    EXPECT(load_cfgx(&cfg, "eni_cfgx_text.cfg",
+                     "default_deny = true\ndefault_deny = false\n") == ENI_OK);
+    EXPECT(cfg.policy.require_confirmation == false);
+
+    /* a new model_path replaces a longer one completely */
+    EXPECT(load_cfgx(&cfg, "eni_cfgx_text.cfg",
+                     "model_path = /long/path/model.bin\nmodel_path = m\n") == ENI_OK);
+    EXPECT(strcmp(cfg.decoder.model_path, "m") == 0);
+
+    /* artifact_threshold and confidence_threshold take decimals */
+    EXPECT(load_cfgx(&cfg, "eni_cfgx_text.cfg",
+                     "artifact_threshold = 12.5\nconfidence_threshold = 0.25\n") == ENI_OK);
+    EXPECT(cfg.dsp.artifact_threshold == 12.5f);
+    EXPECT(cfg.filter.min_confidence == 0.25f);
+    PASS();
+}
+
+/* ── Test: an empty or comment-only file loads as the defaults ── */
+static void test_config_kv_empty_file(void)
+{
+    TEST(config_kv_empty_file);
+    eni_config_t cfg;
+    EXPECT(load_cfgx(&cfg, "eni_cfgx_empty.cfg", "") == ENI_OK);
+    EXPECT(cfg.variant == ENI_VARIANT_MIN && cfg.mode == ENI_MODE_INTENT);
+    EXPECT(cfg.filter.debounce_ms == 100);
+    EXPECT(load_cfgx(&cfg, "eni_cfgx_empty.cfg", "# only\n; comments\n\n") == ENI_OK);
+    EXPECT(cfg.filter.min_confidence == 0.80f && cfg.provider_count == 0);
+    PASS();
+}
+
+/* ── Test: JSON config with every key it reads ── */
+static void test_config_json_full(void)
+{
+    TEST(config_json_full);
+    const char *content =
+        "{\n"
+        "  \"variant\": \"framework\",\n"
+        "  \"mode\": \"features\",\n"
+        "  \"confidence_threshold\": 0.5,\n"
+        "  \"debounce_ms\": 250,\n"
+        "  \"default_deny\": true,\n"
+        "  \"metrics\": true,\n"
+        "  \"audit\": false,\n"
+        "  \"trace\": true,\n"
+        "  \"dsp\": { \"epoch_size\": 128, \"sample_rate\": 512, \"artifact_threshold\": 75.5 },\n"
+        "  \"decoder\": { \"model_path\": \"m/x.onnx\", \"num_classes\": 4,"
+        " \"confidence_threshold\": 0.65 }\n"
+        "}\n";
+    eni_config_t cfg;
+    EXPECT(load_cfgx(&cfg, "eni_cfgx_full.json", content) == ENI_OK);
+    EXPECT(cfg.variant == ENI_VARIANT_FRAMEWORK);
+    EXPECT(cfg.mode == ENI_MODE_FEATURES);
+    EXPECT(cfg.filter.min_confidence == 0.5f);
+    EXPECT(cfg.filter.debounce_ms == 250);
+    EXPECT(cfg.policy.require_confirmation == true);
+    EXPECT(cfg.observability.metrics == true);
+    EXPECT(cfg.observability.audit == false);
+    EXPECT(cfg.observability.trace == true);
+    EXPECT(cfg.dsp.epoch_size == 128);
+    EXPECT(cfg.dsp.sample_rate == 512);
+    EXPECT(cfg.dsp.artifact_threshold == 75.5f);
+    EXPECT(strcmp(cfg.decoder.model_path, "m/x.onnx") == 0);
+    EXPECT(cfg.decoder.num_classes == 4);
+    EXPECT(cfg.decoder.confidence_threshold == 0.65f);
+    PASS();
+}
+
+/* ── Test: JSON values that are ignored keep the defaults ── */
+static void test_config_json_ignored_values(void)
+{
+    TEST(config_json_ignored_values);
+    const char *content =
+        "{\n"
+        "  \"variant\": 5,\n"                     /* not a string */
+        "  \"mode\": \"sideways\",\n"             /* unknown name */
+        "  \"confidence_threshold\": -0.5,\n"     /* negative */
+        "  \"debounce_ms\": \"fast\",\n"          /* not a number */
+        "  \"dsp\": { \"epoch_size\": 0, \"sample_rate\": -1 },\n"
+        "  \"decoder\": [1, 2]\n"                 /* not an object */
+        "}\n";
+    eni_config_t cfg;
+    EXPECT(load_cfgx(&cfg, "eni_cfgx_ignored.json", content) == ENI_OK);
+    EXPECT(cfg.variant == ENI_VARIANT_MIN);
+    EXPECT(cfg.mode == ENI_MODE_INTENT);
+    EXPECT(cfg.filter.min_confidence == 0.80f);
+    EXPECT(cfg.filter.debounce_ms == 100);
+    EXPECT(cfg.dsp.epoch_size == 0 && cfg.dsp.sample_rate == 0);
+    EXPECT(cfg.decoder.num_classes == 0 && cfg.decoder.model_path[0] == '\0');
+
+    /* zero is a valid confidence and debounce at the top level */
+    EXPECT(load_cfgx(&cfg, "eni_cfgx_ignored.json",
+                     "{ \"confidence_threshold\": 0, \"debounce_ms\": 0 }") == ENI_OK);
+    EXPECT(cfg.filter.min_confidence == 0.0f);
+    EXPECT(cfg.filter.debounce_ms == 0);
+    PASS();
+}
+
+/* ── Test: JSON files that cannot be used ── */
+static void test_config_json_errors(void)
+{
+    TEST(config_json_errors);
+    eni_config_t cfg;
+    /* root is not an object */
+    EXPECT(load_cfgx(&cfg, "eni_cfgx_err.json", "[1, 2, 3]") == ENI_ERR_CONFIG);
+    /* empty file */
+    EXPECT(load_cfgx(&cfg, "eni_cfgx_err.json", "") == ENI_ERR_IO);
+    /* malformed */
+    EXPECT(load_cfgx(&cfg, "eni_cfgx_err.json", "{ \"mode\": ") != ENI_OK);
+    /* missing file */
+    remove("eni_cfgx_missing.json");
+    EXPECT(eni_config_load_file(&cfg, "eni_cfgx_missing.json") == ENI_ERR_IO);
+    PASS();
+}
+
+/* ── Test: only a ".json" ending selects the JSON parser ── */
+static void test_config_json_extension(void)
+{
+    TEST(config_json_extension);
+    eni_config_t cfg;
+    /* KV text in a file named *.json is not KV: JSON parse fails */
+    EXPECT(load_cfgx(&cfg, "eni_cfgx_ext.json", "mode = raw\n") != ENI_OK);
+    /* JSON text in a file not ending in .json is read as KV: nothing applies */
+    EXPECT(load_cfgx(&cfg, "eni_cfgx_ext.json.cfg", "{ \"mode\": \"raw\" }\n") == ENI_OK);
+    EXPECT(cfg.mode == ENI_MODE_INTENT);
+    /* "json" without the dot is not the extension */
+    EXPECT(load_cfgx(&cfg, "eni_cfgx_extjson", "mode = raw\n") == ENI_OK);
+    EXPECT(cfg.mode == ENI_MODE_RAW);
+    PASS();
+}
+
 /* ── Test: config dump (just verify no crash) ── */
 static void test_config_dump(void)
 {
@@ -207,6 +492,17 @@ int main(void)
     test_config_load_nonexistent();
     test_config_load_null_args();
     test_config_defaults_min();
+    test_config_init_clears_all();
+    test_config_defaults_details();
+    test_config_load_resets_first();
+    test_config_kv_max_providers_bounds();
+    test_config_kv_skipped_lines();
+    test_config_kv_value_text();
+    test_config_kv_empty_file();
+    test_config_json_full();
+    test_config_json_ignored_values();
+    test_config_json_errors();
+    test_config_json_extension();
     test_config_defaults_framework();
     test_config_defaults_null();
     test_config_dump();
