@@ -452,6 +452,44 @@ static void test_detect_functions(void)
     PASS("detect_functions");
 }
 
+/* One NaN or infinite sample is replaced and flagged, and does not get into
+ * the running mean, where it stayed for good: every later comparison was
+ * false, so no artifact on that channel was detected again. */
+static void test_non_finite_sample(void)
+{
+    const float bad[] = { NAN, INFINITY, -INFINITY };
+    for (size_t i = 0; i < sizeof(bad) / sizeof(bad[0]); i++) {
+        eni_artifact_config_t cfg;
+        eni_artifact_engine_t eng;
+        eni_artifact_flag_t f;
+        config_fixed(&cfg, 1e6f, 30.0f, 0.0f);
+        CHECK(eni_artifact_init(&eng, &cfg) == 0);
+
+        float x = bad[i];
+        CHECK(settle_then(&eng, 100.0f, 64, &x, &f) == 0);
+        CHECK(f == ENI_ARTIFACT_SAT);
+        CHECK(fabsf(x - 100.0f) <= 1e-3f);
+
+        /* Long after it, a blink is still detected and corrected. */
+        x = 300.0f;
+        CHECK(settle_then(&eng, 100.0f, 64, &x, &f) == 0);
+        CHECK(f == ENI_ARTIFACT_BLINK);
+        CHECK(fabsf(x - 140.0f) <= 0.01f);
+    }
+
+    /* A disabled channel passes it through, but its mean stays usable. */
+    eni_artifact_config_t cfg;
+    eni_artifact_engine_t eng;
+    config_fixed(&cfg, 1e6f, 30.0f, 0.0f);
+    cfg.channels[0].enabled = false;
+    CHECK(eni_artifact_init(&eng, &cfg) == 0);
+    float x = NAN;
+    CHECK(eni_artifact_process(&eng, &x, 1, NULL) == 0);
+    CHECK(isnan(x));
+    CHECK(eng.state[0].running_mean == 0.0f);
+    PASS("non_finite_sample");
+}
+
 /* EMG needs the deviation to be large relative to the recent spread, not
  * only above emg_threshold: on a noisy signal the same step is not EMG. */
 static void test_emg_needs_ratio_to_spread(void)
@@ -522,6 +560,7 @@ int main(void)
     test_early_artifact_uses_mean();
     test_channel_count_and_disabled_channel();
     test_detect_functions();
+    test_non_finite_sample();
     test_emg_needs_ratio_to_spread();
     test_reset_keeps_config();
     printf("=== %d passed, %d failed ===\n", passed, failed);
