@@ -30,6 +30,9 @@ static void chan_state_reset(eni_artifact_chan_state_t *s)
     s->head           = 0;
     s->count          = 0;
     s->artifact_count = 0;
+    s->clean[0]       = 0.0f;
+    s->clean[1]       = 0.0f;
+    s->clean_count    = 0;
 }
 
 /** Push a sample into the ring buffer and update running statistics. */
@@ -69,7 +72,9 @@ static inline float lerpf(float a, float b, float t)
 
 /**
  * Interpolate artifact region: replace current sample with blend of
- * the two neighbours in the ring buffer.
+ * the last two samples that were not flagged. The previous samples in the
+ * ring buffer are used only until two such samples exist: inside an artifact
+ * longer than two samples they are artifact samples themselves.
  */
 static float interpolate_artifact(const eni_artifact_chan_state_t *s,
                                   uint32_t window_size,
@@ -85,7 +90,9 @@ static float interpolate_artifact(const eni_artifact_chan_state_t *s,
     uint32_t prev = (cur + ws - 1) % ws;
     uint32_t prev2 = (prev + ws - 1) % ws;
 
-    float interp = lerpf(s->ring[prev2], s->ring[prev], 0.5f);
+    float interp = (s->clean_count >= 2)
+                   ? lerpf(s->clean[1], s->clean[0], 0.5f)
+                   : lerpf(s->ring[prev2], s->ring[prev], 0.5f);
     return lerpf(s->ring[cur], interp, clampf(ratio, 0.0f, 1.0f));
 }
 
@@ -189,6 +196,10 @@ int eni_artifact_process(eni_artifact_engine_t *engine,
             st->artifact_count++;
             float ratio = cfg->interp_ratio > 0.0f ? cfg->interp_ratio : 0.8f;
             samples[ch] = interpolate_artifact(st, ws, ratio);
+        } else {
+            st->clean[1] = st->clean[0];
+            st->clean[0] = sample;
+            if (st->clean_count < 2) st->clean_count++;
         }
 
         if (flags) {
