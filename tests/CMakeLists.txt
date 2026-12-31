@@ -334,6 +334,16 @@ endif()
 add_test(NAME eni_thread_safety_tests COMMAND eni_test_thread_safety)
 set_tests_properties(eni_thread_safety_tests PROPERTIES LABELS "unit")
 
+# test_device_manager_api: device manager scan, connect, sync and shutdown
+add_executable(eni_test_device_manager_api test_device_manager_api.c)
+target_link_libraries(eni_test_device_manager_api PRIVATE eni_common eni_platform)
+if(UNIX)
+    find_package(Threads REQUIRED)
+    target_link_libraries(eni_test_device_manager_api PRIVATE Threads::Threads)
+endif()
+add_test(NAME eni_device_manager_api_tests COMMAND eni_test_device_manager_api)
+set_tests_properties(eni_device_manager_api_tests PROPERTIES LABELS "unit")
+
 # Data format tests (EDF+, BDF+, XDF, annotations)
 if(ENI_BUILD_DATA_FORMATS)
     add_executable(eni_test_data_formats test_data_formats.c)
