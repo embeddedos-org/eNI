@@ -82,7 +82,7 @@ int  eni_neuralink_read_packet(eni_nl_packet_t *pkt);
 
 /* Calibration */
 int  eni_neuralink_calibrate(uint32_t duration_ms);
-int  eni_neuralink_set_threshold(float threshold);
+int  eni_neuralink_set_threshold(float threshold); /* -1 unless threshold > 0 */
 
 /* Intent decoding */
 int  eni_neuralink_decode_intent(const eni_nl_packet_t *pkt,
