@@ -75,8 +75,10 @@ int main(void) {
         printf("Calibration succeeded! Accuracy: %.1f%%\n",
                eni_calibration_get_accuracy(&cal) * 100.0f);
 
-        // Save profile for future sessions
-        eni_profile_save(&profile, "profiles/user-001.json");
+        // Save profile for future sessions. The directory must already exist.
+        if (eni_profile_save(&profile, "user-001.json") != ENI_OK) {
+            printf("Could not save the profile.\n");
+        }
     } else {
         printf("Calibration failed. Please try again.\n");
     }
@@ -90,7 +92,10 @@ int main(void) {
 
 ```c
 eni_profile_t profile;
-eni_profile_load(&profile, "profiles/user-001.json");
+if (eni_profile_load(&profile, "user-001.json") != ENI_OK) {
+    printf("No saved profile. Please calibrate first.\n");
+    return; // profile is not valid
+}
 
 // Apply saved calibration gains to signal processor
 for (int ch = 0; ch < profile.num_channels; ch++) {
