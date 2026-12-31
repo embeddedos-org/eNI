@@ -136,26 +136,26 @@ int eni_fusion_normalize(eni_fusion_engine_t *engine,
     if (len == 0) return -2;
 
     /* Compute mean */
-    float sum = 0.0f;
+    double sum = 0.0;
     for (uint32_t i = 0; i < len; i++) {
-        sum += features[i];
+        sum += (double)features[i];
     }
-    float mean = sum / (float)len;
+    double dmean = sum / (double)len;
 
-    /* Compute standard deviation */
-    float var = 0.0f;
+    /* Compute standard deviation. In double, equal features give exactly 0;
+     * in float the rounding of the mean passed for a spread. */
+    double var = 0.0;
     for (uint32_t i = 0; i < len; i++) {
-        float d = features[i] - mean;
+        double d = (double)features[i] - dmean;
         var += d * d;
     }
-    float std = safe_sqrt(var / (float)len);
-    if (std < 1e-12f) std = 1e-12f;
+    float std = safe_sqrt((float)(var / (double)len));
 
-    /* Z-score normalisation */
-    float inv_std = 1.0f / std;
+    /* Z-score normalisation; without any spread every feature is the mean */
     for (uint32_t i = 0; i < len; i++) {
-        features[i] = (features[i] - mean) * inv_std;
+        features[i] = (std > 0.0f) ? (float)(((double)features[i] - dmean) / (double)std) : 0.0f;
     }
+    float mean = (float)dmean;
 
     /* Update running statistics (exponential moving average) */
     engine->sample_count++;
