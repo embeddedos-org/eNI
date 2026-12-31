@@ -107,11 +107,98 @@ static void test_play_to_end(void)
     PASS();
 }
 
+/* close() on a paused player must end the playback thread. It used to stop
+ * the thread only when PLAYING, so a paused thread outlived close() and kept
+ * using the freed file handle and destroyed mutex.
+ *
+ * The player struct is still in scope after close(), so re-arm it with no
+ * file handle and check that nothing advances current_record. With the bug
+ * present the leftover thread does exactly that. */
+static void test_close_while_paused_ends_thread(void)
+{
+    TEST(player_close_while_paused_ends_thread);
+    if (!write_test_edf()) { FAIL("could not write the test EDF"); return; }
+
+    eni_player_t player;
+    if (eni_player_open(&player, k_path) != ENI_OK) { FAIL("open failed"); remove(k_path); return; }
+    g_records_seen = 0;
+    eni_player_set_callback(&player, count_records, NULL);
+    eni_player_set_loop(&player, true);
+
+    if (eni_player_play(&player) != ENI_OK) { FAIL("play failed"); eni_player_close(&player); remove(k_path); return; }
+    wait_for_records(1);
+    eni_player_pause(&player);
+    eni_player_close(&player);
+    remove(k_path);
+
+    player.file_handle = NULL;
+    player.callback = NULL;
+    player.current_record = 0;
+    player.state = ENI_PLAYER_PLAYING;
+    eni_platform_sleep_ms(100);
+    if (player.current_record != 0) { FAIL("playback thread still running after close()"); return; }
+    PASS();
+}
+
+/* stop() and close() on a player that never played must not join a thread
+ * that was never created. That is undefined behaviour, but it is only
+ * expected to crash on glibc: on macOS pthread_join() of a zeroed handle
+ * returns an error and on Windows the wrapper rejects a NULL handle, so this
+ * test catches the bug only on Linux. */
+static void test_stop_and_close_without_play(void)
+{
+    TEST(player_stop_and_close_without_play);
+    if (!write_test_edf()) { FAIL("could not write the test EDF"); return; }
+
+    eni_player_t player;
+    if (eni_player_open(&player, k_path) != ENI_OK) { FAIL("open failed"); remove(k_path); return; }
+    eni_status_t rc = eni_player_stop(&player);
+    eni_player_close(&player);
+    remove(k_path);
+    if (rc != ENI_OK) { FAIL("stop() failed"); return; }
+    PASS();
+}
+
+/* Playing again after playback reached the end must deliver every record
+ * again. This guards the new join-before-restart path in play(); it cannot
+ * observe whether the finished thread was joined or leaked. */
+static void test_play_again_after_end(void)
+{
+    TEST(player_play_again_after_end);
+    if (!write_test_edf()) { FAIL("could not write the test EDF"); return; }
+
+    eni_player_t player;
+    if (eni_player_open(&player, k_path) != ENI_OK) { FAIL("open failed"); remove(k_path); return; }
+    g_records_seen = 0;
+    eni_player_set_callback(&player, count_records, NULL);
+
+    eni_status_t rc1 = eni_player_play(&player);
+    wait_for_records(NUM_RECORDS);
+    for (int i = 0; i < 200 && player.state != ENI_PLAYER_STOPPED; i++) eni_platform_sleep_ms(10);
+    eni_player_seek(&player, 0);
+    eni_status_t rc2 = eni_player_play(&player);
+    wait_for_records(2 * NUM_RECORDS);
+    eni_player_close(&player);
+    remove(k_path);
+
+    if (rc1 != ENI_OK || rc2 != ENI_OK || g_records_seen != 2 * NUM_RECORDS) {
+        char msg[120];
+        snprintf(msg, sizeof(msg), "play() returned %d then %d; %d of %d records",
+                 (int)rc1, (int)rc2, g_records_seen, 2 * NUM_RECORDS);
+        FAIL(msg);
+        return;
+    }
+    PASS();
+}
+
 int main(void)
 {
     printf("=== Player Tests ===\n");
     test_play_to_end();
     test_play_after_pause_before_play();
+    test_close_while_paused_ends_thread();
+    test_stop_and_close_without_play();
+    test_play_again_after_end();
     printf("\n%d/%d tests passed\n", tests_passed, tests_run);
     return tests_failed > 0 ? 1 : 0;
 }
