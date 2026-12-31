@@ -199,6 +199,17 @@ if(ENI_BUILD_STIMULATOR)
     set_tests_properties(eni_stim_safety_coverage_tests PROPERTIES LABELS "unit")
 endif()
 
+# test_hal_stub: HAL dispatch with the stub backend. No library builds
+# common/hal/src, so compile the sources into the test.
+add_executable(eni_test_hal_stub
+    test_hal_stub.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/../common/hal/src/hal.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/../common/hal/src/hal_stub.c)
+target_include_directories(eni_test_hal_stub PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/../common/hal/include)
+add_test(NAME eni_hal_stub_tests COMMAND eni_test_hal_stub)
+set_tests_properties(eni_hal_stub_tests PROPERTIES LABELS "unit")
+
 # test_online_learning: online-learning model (common/nn). No library builds
 # common/nn/src, so compile the source into the test.
 if(ENI_BUILD_NN)

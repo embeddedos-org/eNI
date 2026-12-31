@@ -128,6 +128,11 @@ eni_hal_status_t eni_hal_adc_read(eni_hal_t *hal, uint8_t channel,
 eni_hal_status_t eni_hal_delay_ms(eni_hal_t *hal, uint32_t ms);
 uint64_t         eni_hal_get_tick_us(eni_hal_t *hal);
 
+/* Stub backend for simulation and tests (hal_stub.c) */
+extern const eni_hal_ops_t eni_hal_stub_ops;
+
+eni_hal_status_t eni_hal_register_stub(eni_hal_t *hal);
+
 #ifdef __cplusplus
 }
 #endif
