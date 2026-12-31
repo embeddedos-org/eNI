@@ -80,6 +80,14 @@ eni_status_t eni_edf_open(eni_edf_file_t *edf, const char *path)
     /* Read main header (256 bytes) */
     char buf[81];
     read_fixed(edf->fp, buf, sizeof(buf), 8);  /* version */
+    /* The version field is "0" padded with spaces. Without this check any
+     * file with a number at offset 252 opens, a BDF file included, and its
+     * bytes are decoded as 16-bit samples. */
+    if (strcmp(buf, "0") != 0) {
+        fclose(edf->fp);
+        edf->fp = NULL;
+        return ENI_ERR_CONFIG;
+    }
     read_fixed(edf->fp, edf->header.patient, sizeof(edf->header.patient), 80);
     read_fixed(edf->fp, edf->header.recording, sizeof(edf->header.recording), 80);
     read_fixed(edf->fp, edf->header.start_date, sizeof(edf->header.start_date), 8);

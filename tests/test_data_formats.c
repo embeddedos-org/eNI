@@ -600,6 +600,46 @@ static void test_bdf_header_full_width_fields(void)
     if (ok) PASS();
 }
 
+/* EDF and BDF share the header layout, so without a signature check each
+ * reader opened the other's files and decoded the samples at the wrong width. */
+static void test_edf_bdf_open_checks_signature(void)
+{
+    TEST(edf_bdf_open_checks_signature);
+    const char *edf_path = "eni_test_signature.edf";
+    const char *bdf_path = "eni_test_signature.bdf";
+    eni_data_header_t hdr;
+    fill_full_width_header(&hdr);
+    double samples[16] = {0};
+    int n = 0;
+    for (int ch = 0; ch < hdr.num_channels; ch++) n += hdr.channels[ch].samples_per_record;
+    assert(n <= 16);
+
+    static eni_edf_file_t edf;
+    eni_bdf_file_t bdf;
+    assert(eni_edf_create(&edf, edf_path, &hdr) == ENI_OK);
+    assert(eni_edf_write_record(&edf, samples, n) == ENI_OK);
+    assert(eni_edf_finalize(&edf) == ENI_OK);
+    assert(eni_bdf_create(&bdf, bdf_path, &hdr) == ENI_OK);
+    assert(eni_bdf_write_record(&bdf, samples, n) == ENI_OK);
+    assert(eni_bdf_finalize(&bdf) == ENI_OK);
+
+    eni_status_t edf_own = eni_edf_open(&edf, edf_path);
+    eni_edf_close(&edf);
+    eni_status_t edf_other = eni_edf_open(&edf, bdf_path);
+    eni_edf_close(&edf);
+    eni_status_t bdf_own = eni_bdf_open(&bdf, bdf_path);
+    eni_bdf_close(&bdf);
+    eni_status_t bdf_other = eni_bdf_open(&bdf, edf_path);
+    eni_bdf_close(&bdf);
+    remove(edf_path);
+    remove(bdf_path);
+
+    if (edf_own != ENI_OK || bdf_own != ENI_OK) FAIL("a file of the right format was refused");
+    else if (edf_other != ENI_ERR_CONFIG) FAIL("eni_edf_open() accepted a BDF file");
+    else if (bdf_other != ENI_ERR_CONFIG) FAIL("eni_bdf_open() accepted an EDF file");
+    else PASS();
+}
+
 static void test_annotation_system(void)
 {
     TEST(annotation_system);
@@ -990,6 +1030,7 @@ int main(void)
     test_edf_read_annotations_complete_read_reports_no_loss();
     test_edf_read_annotations_bounds_scan_to_file();
     test_bdf_header_full_width_fields();
+    test_edf_bdf_open_checks_signature();
     test_annotation_system();
     test_xdf_open_sets_sample_count();
     test_xdf_open_bounds_sample_count_to_file();
