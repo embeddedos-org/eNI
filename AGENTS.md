@@ -61,9 +61,10 @@ python run_all_tests.py
 tests/performance tests/simulation -v`. C tests are registered in
 `tests/CMakeLists.txt` with labels `unit`, `integration`, and `stress`
 (`ctest --test-dir build -L unit` selects unit tests; see `docs/BUILDING.md`
-"Running Tests"). Profile verification per `CONTRIBUTING.md`
-("How to Verify Locally"): at least one `-DENI_PROFILE=` build, e.g.
-`cmake -B build-assistive -DENI_PROFILE=assistive-device`.
+"Running Tests"). Reduced-build verification per `CONTRIBUTING.md`
+("How to Verify Locally"): there is no `ENI_PROFILE` option (CMake ignores
+it); build ENI-Min alone with
+`cmake -B build-min -DENI_BUILD_FRAMEWORK=OFF -DENI_BUILD_CLI=OFF`.
 
 ## Lint / format
 

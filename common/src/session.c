@@ -54,9 +54,10 @@ eni_status_t eni_session_set_meta(eni_session_t *session, const char *key, const
 
     eni_mutex_lock(&session->lock);
 
-    /* Update existing */
+    /* Update existing. Keys are stored truncated to the key field, so
+     * compare no more than that: a long key must find its own entry. */
     for (int i = 0; i < session->meta_count; i++) {
-        if (strcmp(session->metadata[i].key, key) == 0) {
+        if (strncmp(session->metadata[i].key, key, sizeof(session->metadata[i].key) - 1) == 0) {
             strncpy(session->metadata[i].value, value, sizeof(session->metadata[i].value) - 1);
             eni_mutex_unlock(&session->lock);
             return ENI_OK;
@@ -80,7 +81,7 @@ const char *eni_session_get_meta(const eni_session_t *session, const char *key)
 {
     if (!session || !key) return NULL;
     for (int i = 0; i < session->meta_count; i++) {
-        if (strcmp(session->metadata[i].key, key) == 0)
+        if (strncmp(session->metadata[i].key, key, sizeof(session->metadata[i].key) - 1) == 0)
             return session->metadata[i].value;
     }
     return NULL;
