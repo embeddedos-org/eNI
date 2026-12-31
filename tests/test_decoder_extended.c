@@ -113,6 +113,38 @@ static void test_decoder_reinit(void) {
     PASS("decoder_reinit");
 }
 
+/* Two decoders of one type keep their own settings. */
+static void test_decoders_do_not_share_settings(void) {
+    eni_dsp_features_t feat;
+    memset(&feat, 0, sizeof(feat));
+    feat.total_power = 1.0f;
+    eni_decoder_config_t cfg;
+    memset(&cfg, 0, sizeof(cfg));
+    eni_decoder_t a, b;
+    eni_decode_result_t result;
+
+    cfg.confidence_threshold = 0.1f;
+    assert(eni_decoder_init(&a, &eni_decoder_energy_ops, &cfg) == ENI_OK);
+    cfg.confidence_threshold = 5.0f;
+    assert(eni_decoder_init(&b, &eni_decoder_energy_ops, &cfg) == ENI_OK);
+    assert(eni_decoder_decode(&a, &feat, &result) == ENI_OK);
+    assert(strcmp(result.intents[result.best_idx].name, "motor_execute") == 0);
+    assert(eni_decoder_decode(&b, &feat, &result) == ENI_OK);
+    assert(strcmp(result.intents[result.best_idx].name, "idle") == 0);
+
+    cfg.num_classes = 2;
+    assert(eni_decoder_init(&a, &eni_decoder_nn_ops, &cfg) == ENI_OK);
+    cfg.num_classes = 8;
+    assert(eni_decoder_init(&b, &eni_decoder_nn_ops, &cfg) == ENI_OK);
+    assert(eni_decoder_decode(&a, &feat, &result) == ENI_OK);
+    assert(result.count == 2);
+    eni_decoder_shutdown(&b);
+    assert(eni_decoder_decode(&a, &feat, &result) == ENI_OK);
+    assert(result.count == 2);
+    eni_decoder_shutdown(&a);
+    PASS("decoders_do_not_share_settings");
+}
+
 static void test_decoder_name_preserved(void) {
     eni_decoder_t dec;
     eni_decoder_config_t cfg = {0};
@@ -444,6 +476,7 @@ int main(void) {
     test_nn_decoder_max_classes();
     test_decoder_reinit();
     test_decoder_name_preserved();
+    test_decoders_do_not_share_settings();
     test_energy_decoder_low_confidence_threshold();
     test_decoder_sequential_decodes();
     test_decoder_init_invalid_args();
