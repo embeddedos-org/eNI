@@ -192,6 +192,7 @@ def read_edf(path: str) -> Dict[str, Any]:
             ch = hdr.channels[i]
             channels.append({
                 "label": ch.label.decode("utf-8", errors="replace").strip(),
+                "transducer": ch.transducer.decode("utf-8", errors="replace").strip(),
                 "physical_dim": ch.physical_dim.decode("utf-8", errors="replace").strip(),
                 "physical_min": ch.physical_min,
                 "physical_max": ch.physical_max,
@@ -275,7 +276,9 @@ def write_edf(
     Args:
         path: Output file path.
         header: Dict with patient, recording, start_date, start_time,
-                num_channels, record_duration, channels list.
+                num_channels, record_duration, channels list. Each channel
+                is a dict with the keys read_edf() returns: label, transducer,
+                physical_dim, physical_min and so on.
         records: List of sample lists (one per data record).
         annotations: Optional list of annotation dicts (onset, duration, text).
     """
@@ -296,6 +299,7 @@ def write_edf(
         if i >= ENI_DATA_MAX_CHANNELS:
             break
         hdr.channels[i].label = ch.get("label", "").encode("utf-8")[:ENI_DATA_MAX_LABEL - 1]
+        hdr.channels[i].transducer = ch.get("transducer", "").encode("utf-8")[:ENI_DATA_MAX_LABEL - 1]
         hdr.channels[i].physical_dim = ch.get("physical_dim", "uV").encode("utf-8")[:7]
         hdr.channels[i].physical_min = ch.get("physical_min", -3200.0)
         hdr.channels[i].physical_max = ch.get("physical_max", 3200.0)
