@@ -31,9 +31,11 @@ eni_status_t eni_calibration_set_callback(eni_calibration_t *cal, eni_cal_progre
     return ENI_OK;
 }
 
-static void notify_progress(eni_calibration_t *cal, float progress)
+/* Call without the lock: the callback may use the calibration functions, which
+ * take it. The stage is passed in because it can change once it is released. */
+static void notify_progress(const eni_calibration_t *cal, eni_cal_stage_t stage, float progress)
 {
-    if (cal->progress_cb) cal->progress_cb(cal->stage, progress, cal->cb_data);
+    if (cal->progress_cb) cal->progress_cb(stage, progress, cal->cb_data);
 }
 
 eni_status_t eni_calibration_start_impedance(eni_calibration_t *cal)
@@ -41,8 +43,8 @@ eni_status_t eni_calibration_start_impedance(eni_calibration_t *cal)
     if (!cal || !cal->initialized) return ENI_ERR_INVALID;
     eni_mutex_lock(&cal->lock);
     cal->stage = ENI_CAL_IMPEDANCE_CHECK;
-    notify_progress(cal, 0.0f);
     eni_mutex_unlock(&cal->lock);
+    notify_progress(cal, ENI_CAL_IMPEDANCE_CHECK, 0.0f);
     ENI_LOG_INFO("cal", "stage 1/4: impedance check");
     return ENI_OK;
 }
@@ -59,8 +61,8 @@ eni_status_t eni_calibration_submit_impedance(eni_calibration_t *cal, const floa
         cal->impedances[i] = impedances[i];
         if (impedances[i] > cal->impedance_threshold) all_ok = false;
     }
-    notify_progress(cal, 1.0f);
     eni_mutex_unlock(&cal->lock);
+    notify_progress(cal, ENI_CAL_IMPEDANCE_CHECK, 1.0f);
 
     if (!all_ok) {
         ENI_LOG_WARN("cal", "impedance check: some channels exceed threshold");
@@ -76,8 +78,8 @@ eni_status_t eni_calibration_start_baseline(eni_calibration_t *cal)
     cal->baseline_samples = 0;
     memset(cal->baseline_sum, 0, sizeof(cal->baseline_sum));
     memset(cal->baseline_sum_sq, 0, sizeof(cal->baseline_sum_sq));
-    notify_progress(cal, 0.0f);
     eni_mutex_unlock(&cal->lock);
+    notify_progress(cal, ENI_CAL_BASELINE, 0.0f);
     ENI_LOG_INFO("cal", "stage 2/4: baseline recording (%ds)", ENI_CAL_BASELINE_SECONDS);
     return ENI_OK;
 }
@@ -101,8 +103,8 @@ eni_status_t eni_calibration_push_baseline_sample(eni_calibration_t *cal, const 
     int target = (int)(cal->sample_rate * ENI_CAL_BASELINE_SECONDS);
     float progress = (target > 0) ? (float)cal->baseline_samples / target : 1.0f;
     if (progress > 1.0f) progress = 1.0f;
-    notify_progress(cal, progress);
     eni_mutex_unlock(&cal->lock);
+    notify_progress(cal, ENI_CAL_BASELINE, progress);
     return ENI_OK;
 }
 
@@ -144,8 +146,8 @@ eni_status_t eni_calibration_compute_thresholds(eni_calibration_t *cal, float pe
         cal->thresholds[ch] = cal->baseline_mean[ch] + z * cal->baseline_std[ch];
     }
 
-    notify_progress(cal, 1.0f);
     eni_mutex_unlock(&cal->lock);
+    notify_progress(cal, ENI_CAL_THRESHOLD, 1.0f);
 
     ENI_LOG_INFO("cal", "stage 3/4: thresholds computed (percentile=%.2f)", percentile);
     return ENI_OK;
@@ -158,8 +160,8 @@ eni_status_t eni_calibration_start_validation(eni_calibration_t *cal)
     cal->stage = ENI_CAL_VALIDATION;
     cal->validation_trials = 0;
     cal->validation_correct = 0;
-    notify_progress(cal, 0.0f);
     eni_mutex_unlock(&cal->lock);
+    notify_progress(cal, ENI_CAL_VALIDATION, 0.0f);
     ENI_LOG_INFO("cal", "stage 4/4: validation");
     return ENI_OK;
 }
@@ -174,8 +176,9 @@ eni_status_t eni_calibration_submit_trial(eni_calibration_t *cal, bool correct)
     cal->validation_accuracy = (cal->validation_trials > 0)
         ? (float)cal->validation_correct / (float)cal->validation_trials
         : 0.0f;
-    notify_progress(cal, cal->validation_accuracy);
+    float accuracy = cal->validation_accuracy;
     eni_mutex_unlock(&cal->lock);
+    notify_progress(cal, ENI_CAL_VALIDATION, accuracy);
     return ENI_OK;
 }
 
