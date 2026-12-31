@@ -10,7 +10,7 @@ if(ENI_ENABLE_MEMCHECK)
         message(STATUS "Valgrind found: ${VALGRIND_EXECUTABLE}")
 
         # Valgrind suppression file (optional)
-        set(ENI_VALGRIND_SUPPRESSION_FILE "${CMAKE_SOURCE_DIR}/valgrind.supp"
+        set(ENI_VALGRIND_SUPPRESSION_FILE "${PROJECT_SOURCE_DIR}/valgrind.supp"
             CACHE FILEPATH "Valgrind suppression file")
 
         # Core memcheck options
