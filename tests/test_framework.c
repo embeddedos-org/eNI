@@ -65,6 +65,42 @@ static void test_fw_feedback_init_nan_max(void)
     PASS();
 }
 
+static void test_fw_feedback_fatigue_ignores_blocked(void)
+{
+    TEST(fw_feedback_fatigue_ignores_blocked);
+    static eni_fw_feedback_t fb;
+    eni_stim_params_t pulse;
+    memset(&pulse, 0, sizeof(pulse));
+    pulse.amplitude    = 1.0f;
+    pulse.duration_ms  = 10;
+    pulse.frequency_hz = 10.0f;
+    if (eni_fw_feedback_init(&fb, NULL, 1.0f, 1000) != ENI_OK) { FAIL("init failed"); return; }
+    /* Each stimulation lowers the intensity by adapt_rate * 0.1 = 0.05. */
+    eni_fw_feedback_add_rule(&fb, "select", 0.5f, &pulse, ENI_FW_ADAPT_FATIGUE, 0.5f);
+
+    eni_event_t ev, out;
+    eni_event_init(&ev, ENI_EVENT_INTENT, "test");
+    eni_event_set_intent(&ev, "select", 0.9f);
+
+    eni_status_t first = eni_fw_feedback_evaluate(&fb, &ev, &out, 1000);
+    float first_amp = out.payload.feedback.amplitude;
+    int blocked = 0;
+    for (int i = 1; i <= 10; i++) { /* inside the 100 ms minimum interval */
+        if (eni_fw_feedback_evaluate(&fb, &ev, &out, 1000 + (uint64_t)i) == ENI_ERR_PERMISSION) blocked++;
+    }
+    eni_status_t second = eni_fw_feedback_evaluate(&fb, &ev, &out, 1200);
+    float second_amp = out.payload.feedback.amplitude;
+    eni_fw_feedback_shutdown(&fb);
+
+    if (first != ENI_OK || second != ENI_OK || blocked != 10) { FAIL("wrong delivery sequence"); return; }
+    if (fabsf(first_amp - 0.95f) > 1e-4f || fabsf(second_amp - 0.90f) > 1e-4f) {
+        printf("amplitudes %.2f, %.2f ", (double)first_amp, (double)second_amp);
+        FAIL("expected 0.95, 0.90 for two stimulations");
+        return;
+    }
+    PASS();
+}
+
 int main(void)
 {
     printf("=== ENI Framework Tests ===\n\n");
@@ -72,6 +108,7 @@ int main(void)
     test_stream_bus_push_pop();
     test_router_classify();
     test_fw_feedback_init_nan_max();
+    test_fw_feedback_fatigue_ignores_blocked();
     printf("\n=== Results: %d/%d passed, %d failed ===\n",
            tests_passed, tests_run, tests_failed);
     return tests_failed > 0 ? 1 : 0;
