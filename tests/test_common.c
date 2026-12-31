@@ -2,6 +2,7 @@
 // Copyright (c) 2026 EoS Project
 // ISO/IEC 25000 | ISO/IEC/IEEE 15288:2023
 
+#include "eni/safe_string.h" /* first: it must not need other headers */
 #include <stdio.h>
 #include <string.h>
 #include <assert.h>
@@ -160,6 +161,16 @@ static void test_status_strings(void)
     if (strcmp(eni_status_str(ENI_ERR_POLICY_DENIED), "ERR_POLICY_DENIED") != 0) { FAIL("POLICY_DENIED"); return; }
     if (strcmp(eni_status_str(ENI_ERR_OVERFLOW), "ERR_OVERFLOW") != 0) { FAIL("OVERFLOW"); return; }
     PASS();
+}
+
+static void test_safe_snprintf(void)
+{
+    TEST(safe_snprintf);
+    char buf[8];
+    int n = eni_snprintf(buf, sizeof(buf), "%s-%d", "ch", 42);
+    if (n != 5 || strcmp(buf, "ch-42") != 0) { FAIL("wrong text or length"); return; }
+    n = eni_snprintf(buf, sizeof(buf), "%s", "0123456789");
+    if (n != 10 || strcmp(buf, "0123456") != 0) { FAIL("truncation not reported"); return; }
 }
 
 /* ---------- safe_string.h ---------- */
@@ -386,6 +397,7 @@ int main(void)
     test_memset_s();
     test_ptr_valid();
     test_strlcpy_into_struct_field();
+    test_safe_snprintf();
 
     printf("\n=== Results: %d/%d passed, %d failed ===\n",
            tests_passed, tests_run, tests_failed);
