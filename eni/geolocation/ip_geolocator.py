@@ -21,11 +21,13 @@ class IPGeolocator:
                 if data.get("error"):
                     # ipapi.co reports failures in the body: {"error": true, "reason": ...}
                     raise ValueError(data.get("reason") or data.get("message") or "ipapi.co error")
+                if data.get("latitude") is None or data.get("longitude") is None:
+                    raise ValueError("ipapi.co response has no coordinates")
                 return {
-                    "latitude": data.get("latitude", 37.7749),
-                    "longitude": data.get("longitude", -122.4194),
-                    "city": data.get("city", "San Francisco"),
-                    "country": data.get("country_name", "United States"),
+                    "latitude": data["latitude"],
+                    "longitude": data["longitude"],
+                    "city": data.get("city") or "Unknown",
+                    "country": data.get("country_name") or "Unknown",
                     "status": "success"
                 }
         except Exception as e:
