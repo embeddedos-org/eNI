@@ -190,6 +190,21 @@ if(ENI_BUILD_DSP)
     set_tests_properties(eni_dsp_tests PROPERTIES LABELS "unit")
 endif()
 
+# test_adaptive_filter: LMS, NLMS and RLS filters (common/dsp). No library
+# builds common/dsp/src, so compile the source into the test.
+if(ENI_BUILD_DSP)
+    add_executable(eni_test_adaptive_filter
+        test_adaptive_filter.c
+        ${CMAKE_CURRENT_SOURCE_DIR}/../common/dsp/src/adaptive_filter.c)
+    target_include_directories(eni_test_adaptive_filter PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/../common/dsp/include)
+    if(UNIX AND NOT APPLE)
+        target_link_libraries(eni_test_adaptive_filter PRIVATE m)
+    endif()
+    add_test(NAME eni_adaptive_filter_tests COMMAND eni_test_adaptive_filter)
+    set_tests_properties(eni_adaptive_filter_tests PROPERTIES LABELS "unit")
+endif()
+
 # test_nn: Neural network inference
 if(ENI_BUILD_NN)
     add_executable(eni_test_nn test_nn.c)
