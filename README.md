@@ -133,6 +133,7 @@ python run_all_tests.py      # runs pytest on tests/unit, functional, performanc
 | `ENI_PROVIDER_*` | `ON` | `SIMULATOR`, `GENERIC`, `NEURALINK`, `EEG`, `STIMULATOR_SIM` |
 | `ENI_BUILD_TESTS` | `OFF` | C unit and integration tests |
 | `ENI_BUILD_SIM`, `ENI_BUILD_BINDINGS_CPP` | `OFF` | Simulation library, C++ bindings |
+| `ENI_BUILD_SHARED` | `OFF` | Shared `libeni_common`, which `bindings/python` loads from `build/common` |
 | `ENI_BUILD_ROS2`, `ENI_BUILD_ONI`, `ENI_BUILD_EIPC_STREAM` | `OFF` | Integrations |
 
 Sanitizer, coverage, static-analysis and memcheck helpers live in `cmake/`.

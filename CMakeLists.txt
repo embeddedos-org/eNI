@@ -29,6 +29,7 @@ option(ENI_BUILD_SESSION     "Build session management and calibration"         
 
 option(ENI_BUILD_SIM         "Build simulation environment"          OFF)
 option(ENI_BUILD_BINDINGS_CPP "Build C++ bindings"                   OFF)
+option(ENI_BUILD_SHARED      "Build shared libeni_common for bindings/python" OFF)
 option(ENI_BUILD_ROS2        "Build ROS 2 integration"               OFF)
 option(ENI_BUILD_ONI         "Build ONI compliance layer"            OFF)
 option(ENI_BUILD_TFLITE      "Build TFLite Micro integration"        OFF)
@@ -52,6 +53,29 @@ endif()
 
 add_subdirectory(common)
 add_subdirectory(platform)
+
+if(ENI_BUILD_SHARED)
+    # eni_common and eni_platform use each other, so one shared library holds
+    # both. bindings/python looks for it in <build>/common.
+    set_target_properties(eni_common eni_platform PROPERTIES POSITION_INDEPENDENT_CODE ON)
+    add_library(eni_common_shared SHARED
+        $<TARGET_OBJECTS:eni_common> $<TARGET_OBJECTS:eni_platform>)
+    set_target_properties(eni_common_shared PROPERTIES
+        OUTPUT_NAME eni_common
+        ARCHIVE_OUTPUT_NAME eni_common_shared # Windows: not the static eni_common.lib
+        LINKER_LANGUAGE C
+        WINDOWS_EXPORT_ALL_SYMBOLS ON
+        LIBRARY_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/common
+        RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/common)
+    if(UNIX)
+        find_package(Threads REQUIRED)
+        target_link_libraries(eni_common_shared PRIVATE Threads::Threads)
+        if(NOT APPLE)
+            target_link_libraries(eni_common_shared PRIVATE m)
+        endif()
+    endif()
+endif()
+
 add_subdirectory(providers)
 
 if(ENI_BUILD_MIN)
