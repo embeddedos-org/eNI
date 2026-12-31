@@ -177,6 +177,26 @@ class TestMainFailClosed(unittest.TestCase):
             self.assertNotEqual(cm.exception.code, 0)
             self.assertFalse(os.path.exists(out))
 
+    def test_refuses_non_finite_weights_by_layer_name(self):
+        import contextlib, io, tempfile, os
+        for bad in (float("nan"), float("inf")):
+            for position in (0, 7):
+                with self.subTest(weight=bad, position=position), \
+                        tempfile.TemporaryDirectory() as d:
+                    inp = os.path.join(d, "m.eni_model")
+                    out = os.path.join(d, "o.q")
+                    weights = [0.5] * 8
+                    weights[position] = bad
+                    self._write_float_model(inp, weights)
+                    err = io.StringIO()
+                    with contextlib.redirect_stderr(err), \
+                            self.assertRaises(SystemExit) as cm:
+                        main(["-i", inp, "-o", out])
+                    self.assertEqual(cm.exception.code, 2)
+                    self.assertIn("layer 'dense_0' has NaN or infinite weights",
+                                  err.getvalue())
+                    self.assertFalse(os.path.exists(out))
+
     def test_refuses_onnx_without_runtime_quantizer(self):
         import tempfile, os
         with tempfile.TemporaryDirectory() as d:

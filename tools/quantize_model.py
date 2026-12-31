@@ -214,6 +214,12 @@ def main(argv=None):
     if not any(any(w != 0 for w in layer["weights"]) for layer in layers):
         _fail("input has no usable weights (all zero); refusing to quantize")
 
+    # NaN and infinity have no INT8 value.
+    for layer in layers:
+        if not all(math.isfinite(w) for w in layer["weights"]):
+            _fail(f"layer {layer['name']!r} has NaN or infinite weights; "
+                  "refusing to quantize")
+
     quantized_layers = []
     for layer in layers:
         q, scale, zp = quantize_weights(layer["weights"], bits=args.bits)
