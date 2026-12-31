@@ -54,6 +54,7 @@ typedef struct {
     uint32_t             drops;
     int                  connected;
     int                  initialized;
+    intptr_t             sock;  /* this session's socket, -1 when there is none */
 } eni_stream_session_t;
 
 eni_stream_status_t eni_stream_init(eni_stream_session_t *session, const eni_stream_config_t *config);
