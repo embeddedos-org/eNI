@@ -11,9 +11,12 @@ dependencies. It is placed under `tests/` deliberately: CI runs exactly
 `pytest tests/` and `pytest sdk/python/tests/`, so a test anywhere else would
 never run and could not catch the slice coming back.
 """
+import contextlib
 import importlib.util
+import io
 import os
 import unittest
+from unittest import mock
 
 _SERVER = os.path.join(
     os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
@@ -28,7 +31,8 @@ def _load_server():
     return module
 
 
-ENIBridge = _load_server().ENIBridge
+server = _load_server()
+ENIBridge = server.ENIBridge
 
 
 class TestWebSocketSampleCount(unittest.TestCase):
@@ -69,6 +73,17 @@ class TestWebSocketSampleCount(unittest.TestCase):
         payload = ENIBridge(channels=4).generate_sample()
         self.assertEqual(payload["num_channels"], 4)
         self.assertEqual(len(payload["samples"]), 4)
+
+
+class TestInstallHint(unittest.TestCase):
+    """Plain uvicorn has no WebSocket support, so /ws would answer 404."""
+
+    def test_hint_installs_websocket_support(self):
+        out = io.StringIO()
+        with mock.patch.object(server, "HAS_FASTAPI", False), \
+             contextlib.redirect_stdout(out):
+            self.assertIsNone(server.create_app())
+        self.assertIn("uvicorn[standard]", out.getvalue())
 
 
 if __name__ == "__main__":

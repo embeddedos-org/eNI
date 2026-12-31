@@ -62,7 +62,7 @@ class ENIBridge:
 
 def create_app():
     if not HAS_FASTAPI:
-        print("FastAPI not installed. Install with: pip install fastapi uvicorn")
+        print("FastAPI not installed. Install with: pip install fastapi 'uvicorn[standard]'")
         return None
 
     app = FastAPI(title="eNI GUI Backend", version="0.2.0")
@@ -98,4 +98,4 @@ if __name__ == "__main__":
     if app:
         uvicorn.run(app, host="0.0.0.0", port=8765)
     else:
-        print("Cannot start server. Install dependencies: pip install fastapi uvicorn")
+        print("Cannot start server. Install dependencies: pip install fastapi 'uvicorn[standard]'")
