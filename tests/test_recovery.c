@@ -59,6 +59,26 @@ static void test_auto_reconnect_bound(void)
     PASS("auto_reconnect_bound");
 }
 
+/* auto-reconnect's 64 x base cap must not wrap in uint32_t. With base
+ * 2^26 ms the product is exactly 2^32, which wrapped to a cap of 0 and
+ * turned every backoff delay into 0 ms. */
+static void test_auto_reconnect_cap_does_not_wrap(void)
+{
+    const uint32_t bases[] = {67108864u /* 2^26 */, 100000000u};
+    for (size_t b = 0; b < sizeof(bases) / sizeof(bases[0]); b++) {
+        eni_auto_reconnect_t ar;
+        eni_auto_reconnect_init(&ar, (eni_connect_func_t)fail_connect, NULL, 10, bases[b]);
+        assert(ar.recovery.max_delay_ms == UINT32_MAX);
+        for (unsigned seed = 1; seed <= 200; seed++) {
+            srand(seed);
+            eni_recovery_reset(&ar.recovery);
+            while (eni_recovery_should_retry(&ar.recovery))
+                assert(eni_recovery_get_delay_ms(&ar.recovery) >= bases[b] - bases[b] / 4);
+        }
+    }
+    PASS("auto_reconnect_cap_does_not_wrap");
+}
+
 /* Without jitter the schedule is exactly base, 2*base, 4*base ... capped at max. */
 static void test_schedule_without_jitter(void)
 {
@@ -154,6 +174,7 @@ int main(void)
     printf("=== eNI recovery tests ===\n");
     test_delay_never_exceeds_max();
     test_auto_reconnect_bound();
+    test_auto_reconnect_cap_does_not_wrap();
     test_schedule_without_jitter();
     test_jitter_still_applied();
     test_jitter_disperses_at_cap();

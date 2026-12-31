@@ -3,7 +3,7 @@ from setuptools import setup, find_packages
 setup(
     name="eni",
     version="0.2.0",
-    description="eNI Python SDK — Neural Interface bindings",
+    description="eNI Python SDK — DSP, decoding and a synthetic data provider",
     long_description=open("../../README.md").read() if __import__("os").path.exists("../../README.md") else "",
     long_description_content_type="text/markdown",
     author="EoS Project",

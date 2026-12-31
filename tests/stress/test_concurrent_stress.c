@@ -420,6 +420,35 @@ static void test_mempool_concurrent_stress(void)
     PASS();
 }
 
+static void test_mempool_free_rejects_non_block_pointer(void)
+{
+    TEST(mempool_free_rejects_non_block_pointer);
+
+    /* 160 bytes of 64-byte blocks: two blocks, then 32 bytes of slack */
+    static void *storage[160 / sizeof(void *)];
+    uint8_t *buf = (uint8_t *)storage;
+    eni_mempool_t pool;
+    assert(eni_mempool_init(&pool, buf, 160, 64) == ENI_OK);
+
+    void *a = eni_mempool_alloc(&pool);
+    void *b = eni_mempool_alloc(&pool);
+    assert(a && b);
+
+    /* Inside the buffer but not the start of a block */
+    eni_mempool_free(&pool, (uint8_t *)a + 8);
+    /* Inside the buffer but in the slack after the last block */
+    eni_mempool_free(&pool, buf + 128);
+
+    /* Neither may be counted as freed or handed out again */
+    eni_mempool_stats_t stats;
+    eni_mempool_stats(&pool, &stats);
+    if (stats.allocated != 2) { eni_mempool_destroy(&pool); FAIL("non-block pointer was counted as freed"); }
+    if (eni_mempool_alloc(&pool) != NULL) { eni_mempool_destroy(&pool); FAIL("non-block pointer was handed out"); }
+
+    eni_mempool_destroy(&pool);
+    PASS();
+}
+
 /* ── Test 6: Device Manager Rapid Connect/Disconnect Cycling ───────── */
 
 static void test_device_rapid_cycle(void)
@@ -514,6 +543,7 @@ int main(void)
     test_concurrent_calibration();
     test_stream_bus_stress();
     test_mempool_concurrent_stress();
+    test_mempool_free_rejects_non_block_pointer();
     test_device_rapid_cycle();
     test_calibration_high_frequency_samples();
 
