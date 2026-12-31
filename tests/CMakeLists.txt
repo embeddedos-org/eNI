@@ -429,6 +429,14 @@ if(ENI_BUILD_SESSION)
     set_tests_properties(eni_mini_session_tests PROPERTIES LABELS "unit")
 endif()
 
+# test_profile: user profile init, channel calibration, save/load round trip
+if(ENI_BUILD_SESSION)
+    add_executable(eni_test_profile test_profile.c)
+    target_link_libraries(eni_test_profile PRIVATE eni_common eni_platform)
+    add_test(NAME eni_profile_tests COMMAND eni_test_profile)
+    set_tests_properties(eni_profile_tests PROPERTIES LABELS "unit")
+endif()
+
 # ============================================================
 # Stress Tests: Concurrency & Multi-Device
 # ============================================================
