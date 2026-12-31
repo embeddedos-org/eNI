@@ -31,6 +31,48 @@ static uint32_t xdf_read_varlen(FILE *fp)
     return b; /* length byte itself is the length */
 }
 
+/* Copy the XML text of len bytes at src into dst, which holds cap bytes,
+ * replacing the five predefined entities by their characters. */
+static void xdf_unescape(char *dst, size_t cap, const char *src, size_t len)
+{
+    static const struct { const char *entity; char c; } map[] = {
+        { "&amp;", '&' }, { "&lt;", '<' }, { "&gt;", '>' }, { "&quot;", '"' }, { "&apos;", '\'' },
+    };
+    size_t out = 0;
+    for (size_t i = 0; i < len && out < cap - 1; ) {
+        char c = src[i];
+        size_t used = 1;
+        for (size_t k = 0; c == '&' && k < sizeof(map) / sizeof(map[0]); k++) {
+            size_t n = strlen(map[k].entity);
+            if (n <= len - i && memcmp(src + i, map[k].entity, n) == 0) {
+                c = map[k].c;
+                used = n;
+                break;
+            }
+        }
+        dst[out++] = c;
+        i += used;
+    }
+    dst[out] = '\0';
+}
+
+/* Copy src into dst with the characters that XML reserves in text replaced by
+ * entities. dst must hold 5 bytes for each character of src and the NUL. */
+static void xdf_escape(char *dst, const char *src)
+{
+    for (; *src; src++) {
+        const char *entity = *src == '&' ? "&amp;" : *src == '<' ? "&lt;" : *src == '>' ? "&gt;" : NULL;
+        if (entity) {
+            size_t n = strlen(entity);
+            memcpy(dst, entity, n);
+            dst += n;
+        } else {
+            *dst++ = *src;
+        }
+    }
+    *dst = '\0';
+}
+
 static void xdf_write_varlen(FILE *fp, uint32_t len)
 {
     if (len < 256) {
@@ -113,12 +155,12 @@ eni_status_t eni_xdf_open(eni_xdf_file_t *xdf, const char *path)
             if ((p = strstr(xml, "<name>")) != NULL) {
                 p += 6;
                 char *end = strstr(p, "</name>");
-                if (end) { int n = (int)(end - p); if (n > 79) n = 79; memcpy(s->name, p, (size_t)n); }
+                if (end) xdf_unescape(s->name, sizeof(s->name), p, (size_t)(end - p));
             }
             if ((p = strstr(xml, "<type>")) != NULL) {
                 p += 6;
                 char *end = strstr(p, "</type>");
-                if (end) { int n = (int)(end - p); if (n > 31) n = 31; memcpy(s->type, p, (size_t)n); }
+                if (end) xdf_unescape(s->type, sizeof(s->type), p, (size_t)(end - p));
             }
             if ((p = strstr(xml, "<channel_count>")) != NULL) {
                 s->channel_count = atoi(p + 15);
@@ -279,7 +321,10 @@ eni_status_t eni_xdf_add_stream(eni_xdf_file_t *xdf, const eni_xdf_stream_t *str
     xdf->streams[xdf->stream_count++] = *stream;
 
     /* Write stream header chunk */
-    char xml[512];
+    char name[5 * sizeof(stream->name)], type[5 * sizeof(stream->type)];
+    xdf_escape(name, stream->name);
+    xdf_escape(type, stream->type);
+    char xml[1200];
     int xml_len = snprintf(xml, sizeof(xml),
         "<?xml version=\"1.0\"?><info>"
         "<name>%s</name><type>%s</type>"
@@ -287,7 +332,7 @@ eni_status_t eni_xdf_add_stream(eni_xdf_file_t *xdf, const eni_xdf_stream_t *str
         "<nominal_srate>%.1f</nominal_srate>"
         "<channel_format>%s</channel_format>"
         "</info>",
-        stream->name, stream->type,
+        name, type,
         stream->channel_count, stream->nominal_srate,
         stream->channel_format[0] ? stream->channel_format : "double64");
 
