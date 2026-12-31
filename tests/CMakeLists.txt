@@ -429,6 +429,21 @@ target_link_libraries(eni_test_provider_lifecycle PRIVATE eni_common eni_test_mo
 add_test(NAME eni_provider_lifecycle_tests COMMAND eni_test_provider_lifecycle)
 set_tests_properties(eni_provider_lifecycle_tests PROPERTIES LABELS "unit")
 
+# test_ol_loss: online-learning running loss (common/nn). No library builds
+# common/nn/src, so compile the source into the test.
+if(ENI_BUILD_NN)
+    add_executable(eni_test_ol_loss
+        test_ol_loss.c
+        ${CMAKE_CURRENT_SOURCE_DIR}/../common/nn/src/online_learning.c)
+    target_include_directories(eni_test_ol_loss PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/../common/nn/include)
+    if(UNIX AND NOT APPLE)
+        target_link_libraries(eni_test_ol_loss PRIVATE m)
+    endif()
+    add_test(NAME eni_ol_loss_tests COMMAND eni_test_ol_loss)
+    set_tests_properties(eni_ol_loss_tests PROPERTIES LABELS "unit")
+endif()
+
 # Extended stim safety tests
 if(ENI_BUILD_STIMULATOR)
     add_executable(eni_test_stim_safety_extended test_stim_safety_extended.c)

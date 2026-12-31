@@ -46,7 +46,10 @@ int eni_ol_update(eni_ol_model_t *model, const float *features, int label, int n
     float target = (label > 0) ? 1.0f : 0.0f;
     float error = pred - target;
 
-    model->running_loss = 0.99f * model->running_loss + 0.01f * (error * error);
+    /* The first error starts the average; from 0 it would read near zero, as
+     * if converged, for the first few hundred updates. */
+    if (model->update_count == 0) model->running_loss = error * error;
+    else model->running_loss = 0.99f * model->running_loss + 0.01f * (error * error);
 
     for (int i = 0; i < num_features && i < model->num_params; i++) {
         float grad = error * features[i] + model->config.weight_decay * model->params[i];
