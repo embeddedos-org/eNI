@@ -44,6 +44,28 @@ static void feedback_callback(const void *msg_in)
         printf("[ROS2] Feedback received: %s\n", msg->data.data);
     }
 }
+
+/* Copy s as the inside of a JSON string. Returns -1 if it does not fit. */
+static int json_escape(char *out, size_t cap, const char *s)
+{
+    size_t n = 0;
+    for (; *s; s++) {
+        const unsigned char c = (unsigned char)*s;
+        char esc[8];
+        int len;
+        if (c == '"' || c == '\\')
+            len = snprintf(esc, sizeof(esc), "\\%c", c);
+        else if (c < 0x20)
+            len = snprintf(esc, sizeof(esc), "\\u%04x", c);
+        else
+            len = snprintf(esc, sizeof(esc), "%c", c);
+        if (n + (size_t)len >= cap) return -1;
+        memcpy(out + n, esc, (size_t)len);
+        n += (size_t)len;
+    }
+    out[n] = '\0';
+    return 0;
+}
 #endif
 
 int eni_ros2_init(eni_ros2_node_t *node, const eni_ros2_config_t *config)
@@ -145,14 +167,17 @@ int eni_ros2_publish_intent(eni_ros2_node_t *node, const char *intent, float con
 
 #ifdef ENI_HAS_ROS2
     /* Build intent message as JSON string */
-    std_msgs__msg__String msg;
-    std_msgs__msg__String__init(&msg);
-
-    char buf[512];
+    char name[400], buf[512];
+    if (json_escape(name, sizeof(name), intent) != 0) {
+        printf("[ROS2] Publish intent failed: the name is too long\n");
+        return -1;
+    }
     snprintf(buf, sizeof(buf),
              "{\"intent\":\"%s\",\"confidence\":%.3f,\"class_id\":%d,\"seq\":%d}",
-             intent, confidence, class_id, node->publish_count + 1);
+             name, confidence, class_id, node->publish_count + 1);
 
+    std_msgs__msg__String msg;
+    std_msgs__msg__String__init(&msg);
     rosidl_runtime_c__String__assign(&msg.data, buf);
     rcl_ret_t rc = rcl_publish(&node->intent_pub, &msg, NULL);
     std_msgs__msg__String__fini(&msg);

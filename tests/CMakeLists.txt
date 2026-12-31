@@ -463,6 +463,13 @@ endif()
 # Phase 7: World-Class Upgrade Tests
 # ============================================================
 
+# ROS 2 intent message, compiled against the stand-in for rclc in mocks/ros2
+add_executable(eni_test_ros2_intent_json test_ros2_intent_json.c)
+target_include_directories(eni_test_ros2_intent_json PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/mocks/ros2)
+target_link_libraries(eni_test_ros2_intent_json PRIVATE eni_common)
+add_test(NAME eni_ros2_intent_json_tests COMMAND eni_test_ros2_intent_json)
+set_tests_properties(eni_ros2_intent_json_tests PROPERTIES LABELS "integration")
+
 # JSON parser tests
 add_executable(eni_test_json test_json.c)
 target_link_libraries(eni_test_json PRIVATE eni_common)
