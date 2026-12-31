@@ -25,6 +25,9 @@ static void *playback_thread_func(void *arg)
 
         int64_t rec = p->current_record;
         int64_t total = p->header.num_records;
+        /* Advance now, not after the record was delivered: a seek() during
+         * the delivery or the delay below must decide what comes next. */
+        if (rec < total) p->current_record = rec + 1;
         eni_mutex_unlock(&p->lock);
 
         if (rec >= total) {
@@ -55,10 +58,6 @@ static void *playback_thread_func(void *arg)
         }
 
         free(buf);
-
-        eni_mutex_lock(&p->lock);
-        p->current_record++;
-        eni_mutex_unlock(&p->lock);
 
         /* Simulate real-time playback */
         if (p->header.record_duration > 0.0 && p->speed > 0.0f) {
