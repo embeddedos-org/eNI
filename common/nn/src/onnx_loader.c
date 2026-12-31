@@ -230,7 +230,7 @@ static eni_onnx_status_t parse_graph(pb_reader_t *r, eni_onnx_model_t *model)
         case 1: { /* node (repeated NodeProto) */
             const uint8_t *sub_data;
             uint32_t sub_len;
-            if (!pb_read_bytes(r, &sub_data, &sub_len)) break;
+            if (!pb_read_bytes(r, &sub_data, &sub_len)) return ENI_ONNX_ERR_FORMAT;
 
             if (model->num_layers >= ENI_ONNX_MAX_LAYERS) {
                 return ENI_ONNX_ERR_LAYER_COUNT;
@@ -245,7 +245,7 @@ static eni_onnx_status_t parse_graph(pb_reader_t *r, eni_onnx_model_t *model)
         case 5: { /* initializer (repeated TensorProto) */
             const uint8_t *sub_data;
             uint32_t sub_len;
-            if (!pb_read_bytes(r, &sub_data, &sub_len)) break;
+            if (!pb_read_bytes(r, &sub_data, &sub_len)) return ENI_ONNX_ERR_FORMAT;
 
             if (model->num_tensors >= ENI_ONNX_MAX_LAYERS * 2) break;
 
@@ -294,7 +294,7 @@ eni_onnx_status_t eni_onnx_load_from_buffer(eni_onnx_model_t *model,
         case 7: { /* graph (GraphProto) */
             const uint8_t *sub_data;
             uint32_t sub_len;
-            if (!pb_read_bytes(&r, &sub_data, &sub_len)) break;
+            if (!pb_read_bytes(&r, &sub_data, &sub_len)) return ENI_ONNX_ERR_FORMAT;
 
             pb_reader_t sub = {sub_data, 0, sub_len};
             eni_onnx_status_t st = parse_graph(&sub, model);

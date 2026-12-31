@@ -485,6 +485,21 @@ endif()
 add_test(NAME eni_thread_safety_tests COMMAND eni_test_thread_safety)
 set_tests_properties(eni_thread_safety_tests PROPERTIES LABELS "unit")
 
+# test_onnx_truncated: ONNX loader truncated models (common/nn). No library builds
+# common/nn/src, so compile the source into the test.
+if(ENI_BUILD_NN)
+    add_executable(eni_test_onnx_truncated
+        test_onnx_truncated.c
+        ${CMAKE_CURRENT_SOURCE_DIR}/../common/nn/src/onnx_loader.c)
+    target_include_directories(eni_test_onnx_truncated PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/../common/nn/include)
+    if(UNIX AND NOT APPLE)
+        target_link_libraries(eni_test_onnx_truncated PRIVATE m)
+    endif()
+    add_test(NAME eni_onnx_truncated_tests COMMAND eni_test_onnx_truncated)
+    set_tests_properties(eni_onnx_truncated_tests PROPERTIES LABELS "unit")
+endif()
+
 # test_device_manager_api: device manager scan, connect, sync and shutdown
 add_executable(eni_test_device_manager_api test_device_manager_api.c)
 target_link_libraries(eni_test_device_manager_api PRIVATE eni_common eni_platform)
