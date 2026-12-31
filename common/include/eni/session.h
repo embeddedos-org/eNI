@@ -65,6 +65,7 @@ eni_status_t eni_session_pause(eni_session_t *session);
 eni_status_t eni_session_resume(eni_session_t *session);
 eni_status_t eni_session_stop(eni_session_t *session);
 eni_session_state_t eni_session_get_state(const eni_session_t *session);
+/* Time in calibration and running, without pauses. */
 uint64_t     eni_session_elapsed_ms(const eni_session_t *session);
 void         eni_session_destroy(eni_session_t *session);
 

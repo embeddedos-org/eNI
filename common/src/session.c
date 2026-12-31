@@ -152,11 +152,18 @@ eni_status_t eni_session_resume(eni_session_t *session)
     return ENI_OK;
 }
 
+/* The session clock runs from the start of calibration, or of the session if
+ * there was no calibration, except while the session is paused. */
+static bool clock_running(const eni_session_t *session)
+{
+    return session->state == ENI_SESSION_CALIBRATING || session->state == ENI_SESSION_RUNNING;
+}
+
 eni_status_t eni_session_stop(eni_session_t *session)
 {
     if (!session || !session->initialized) return ENI_ERR_INVALID;
     eni_mutex_lock(&session->lock);
-    if (session->state == ENI_SESSION_RUNNING)
+    if (clock_running(session))
         session->elapsed_ms += eni_platform_monotonic_ms() - session->start_time_ms;
     transition(session, ENI_SESSION_STOPPED);
     eni_mutex_unlock(&session->lock);
@@ -172,7 +179,7 @@ uint64_t eni_session_elapsed_ms(const eni_session_t *session)
 {
     if (!session) return 0;
     uint64_t total = session->elapsed_ms;
-    if (session->state == ENI_SESSION_RUNNING)
+    if (clock_running(session))
         total += eni_platform_monotonic_ms() - session->start_time_ms;
     return total;
 }

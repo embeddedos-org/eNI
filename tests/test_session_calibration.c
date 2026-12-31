@@ -59,6 +59,25 @@ static void test_session_lifecycle(void)
     PASS();
 }
 
+/* eni_session_start() keeps the start time of the calibration, so calibration
+ * is part of the session time. It must be counted while it runs, too. */
+static void test_session_elapsed_counts_calibration(void)
+{
+    TEST(session_elapsed_counts_calibration);
+    eni_session_t session;
+    assert(eni_session_init(&session) == ENI_OK);
+    assert(eni_session_start_calibration(&session) == ENI_OK);
+    eni_platform_sleep_ms(50);
+    uint64_t calibrating = eni_session_elapsed_ms(&session);
+    assert(eni_session_stop(&session) == ENI_OK);
+    uint64_t stopped = eni_session_elapsed_ms(&session);
+    eni_session_destroy(&session);
+
+    if (calibrating < 40) { FAIL("no time counted during calibration"); return; }
+    if (stopped < calibrating) { FAIL("calibration time lost when stopping"); return; }
+    PASS();
+}
+
 static void test_session_meta_long_key(void)
 {
     TEST(session_meta_long_key);
@@ -250,6 +269,7 @@ int main(void)
 {
     printf("=== Session & Calibration Tests ===\n");
     test_session_lifecycle();
+    test_session_elapsed_counts_calibration();
     test_session_meta_long_key();
     test_profile_save_load();
     test_profile_load_keeps_channel_calibration();
