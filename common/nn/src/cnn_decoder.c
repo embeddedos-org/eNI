@@ -173,7 +173,7 @@ int eni_cnn_decoder_forward(eni_cnn_decoder_t *dec,
 
     /* 3. Flatten */
     uint32_t flat_size = dec->conv.num_filters * pool_len;
-    if (flat_size > ENI_CNN_MAX_DENSE) flat_size = ENI_CNN_MAX_DENSE;
+    if (flat_size > ENI_CNN_MAX_DENSE) return -2;
 
     uint32_t idx = 0;
     for (uint32_t f = 0; f < dec->conv.num_filters && idx < flat_size; f++) {
