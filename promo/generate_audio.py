@@ -34,15 +34,19 @@ async def generate():
     with open("durations.json", "w") as f:
         json.dump(durations, f, indent=2)
 
-    # Concatenate
+    # Concatenate, with silence after each segment up to its padded duration:
+    # promo_scene.py gives every scene that long.
     import subprocess
-    with open("concat_list.txt", "w") as f:
-        for af in audio_files:
-            f.write(f"file '{af}'\n")
+    inputs, pads, labels = [], [], []
+    for i, (af, dur) in enumerate(zip(audio_files, durations.values())):
+        inputs += ["-i", af]
+        pads.append(f"[{i}:a]apad=whole_dur={dur}[a{i}]")
+        labels.append(f"[a{i}]")
+    concat = "".join(labels) + f"concat=n={len(labels)}:v=0:a=1[out]"
 
     subprocess.run([
-        "ffmpeg", "-y", "-f", "concat", "-safe", "0",
-        "-i", "concat_list.txt", "-c", "copy", "narration.mp3"
+        "ffmpeg", "-y", *inputs, "-filter_complex", ";".join(pads + [concat]),
+        "-map", "[out]", "narration.mp3"
     ], check=True)
 
     total = sum(durations.values())
