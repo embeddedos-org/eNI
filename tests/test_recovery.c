@@ -79,6 +79,26 @@ static void test_auto_reconnect_cap_does_not_wrap(void)
     PASS("auto_reconnect_cap_does_not_wrap");
 }
 
+/* After a link that was up is lost and cannot be restored, connected is false. */
+static eni_status_t connect_once(void *ctx)
+{
+    int *calls = (int *)ctx;
+    return (*calls)++ == 0 ? ENI_OK : ENI_ERR_CONNECT;
+}
+
+static void test_auto_reconnect_clears_connected(void)
+{
+    int calls = 0;
+    eni_auto_reconnect_t ar;
+    eni_auto_reconnect_init(&ar, connect_once, &calls, 3, 1);
+    assert(eni_auto_reconnect_attempt(&ar) == ENI_OK);
+    assert(ar.connected);
+    assert(eni_auto_reconnect_attempt(&ar) == ENI_ERR_CONNECT);
+    assert(calls == 4); /* one success, then three failed retries */
+    assert(!ar.connected);
+    PASS("auto_reconnect_clears_connected");
+}
+
 /* Without jitter the schedule is exactly base, 2*base, 4*base ... capped at max. */
 static void test_schedule_without_jitter(void)
 {
@@ -175,6 +195,7 @@ int main(void)
     test_delay_never_exceeds_max();
     test_auto_reconnect_bound();
     test_auto_reconnect_cap_does_not_wrap();
+    test_auto_reconnect_clears_connected();
     test_schedule_without_jitter();
     test_jitter_still_applied();
     test_jitter_disperses_at_cap();

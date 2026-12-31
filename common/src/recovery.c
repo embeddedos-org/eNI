@@ -108,6 +108,9 @@ eni_status_t eni_auto_reconnect_attempt(eni_auto_reconnect_t *ar)
 {
     if (!ar || !ar->connect_fn) return ENI_ERR_INVALID;
 
+    /* The connection is down until connect_fn succeeds */
+    ar->connected = false;
+
     while (eni_recovery_should_retry(&ar->recovery)) {
         ENI_LOG_INFO("recovery", "reconnect attempt %d/%d (delay=%u ms)",
                      ar->recovery.current_retries, ar->recovery.max_retries,
