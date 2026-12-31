@@ -13,7 +13,8 @@ extern "C" {
 #endif
 
 /* ENI format: "ENI1" magic, little-endian, chunk-based
- * Header: magic(4) + version(2) + flags(2) + num_channels(4) + sample_rate(4) + reserved(16) = 32 bytes
+ * Header: magic(4) + version(2) + flags(2) + num_channels(4) + sample_rate(4) + exact_rate(8) + reserved(8) = 32 bytes
+ * sample_rate is whole Hz; exact_rate is the same rate as a double, or 0 in files that do not have it.
  * Data chunks: tag(2) + length(4) + payload
  */
 

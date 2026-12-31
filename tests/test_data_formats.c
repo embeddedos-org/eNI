@@ -106,6 +106,46 @@ static void test_native_read_samples_across_calls(void)
     }
 }
 
+/* The sample rate must come back as it was given, also when it is not a whole
+ * number, and files from before the exact rate was stored must still open. */
+static void test_native_keeps_sample_rate(void)
+{
+    TEST(native_keeps_sample_rate);
+    const char *path = "eni_test_native_rate.eni";
+    const double rates[3] = {0.5, 250.5, 512.0};
+    eni_data_header_t hdr;
+    eni_data_header_init(&hdr);
+    hdr.num_channels = 1;
+    eni_native_file_t nf;
+    char msg[96] = "";
+
+    for (int i = 0; i < 3 && !msg[0]; i++) {
+        hdr.channels[0].sample_rate = rates[i];
+        assert(eni_native_create(&nf, path, &hdr, 0) == ENI_OK);
+        assert(eni_native_finalize(&nf) == ENI_OK);
+        assert(eni_native_open(&nf, path) == ENI_OK);
+        double got = nf.header.channels[0].sample_rate;
+        eni_native_close(&nf);
+        if (fabs(got - rates[i]) > 1e-9)
+            snprintf(msg, sizeof(msg), "%g Hz read back as %g Hz", rates[i], got);
+    }
+
+    /* Clear the 16 bytes after sample_rate, as older files have them */
+    const uint8_t zeros[16] = {0};
+    FILE *fp = fopen(path, "r+b");
+    assert(fp && fseek(fp, 16, SEEK_SET) == 0 && fwrite(zeros, 1, 16, fp) == 16);
+    fclose(fp);
+    if (!msg[0]) {
+        assert(eni_native_open(&nf, path) == ENI_OK);
+        if (fabs(nf.header.channels[0].sample_rate - 512.0) > 1e-9)
+            snprintf(msg, sizeof(msg), "old file: 512 Hz read back as %g Hz", nf.header.channels[0].sample_rate);
+        eni_native_close(&nf);
+    }
+    remove(path);
+    if (msg[0]) FAIL(msg);
+    else PASS();
+}
+
 static void test_edf_digital_physical_conversion(void)
 {
     TEST(edf_digital_physical_conversion);
@@ -981,6 +1021,7 @@ int main(void)
     test_format_detect();
     test_format_names();
     test_native_read_samples_across_calls();
+    test_native_keeps_sample_rate();
     test_edf_digital_physical_conversion();
     test_edf_write_read_roundtrip();
     test_edf_header_full_width_fields();
