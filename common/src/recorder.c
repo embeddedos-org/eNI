@@ -46,10 +46,12 @@ static void *recorder_flush_thread(void *arg)
 
             /* Write record based on format */
             if (rec->format == ENI_FORMAT_EDF && rec->file_handle) {
-                eni_edf_write_record((eni_edf_file_t *)rec->file_handle, buf, samples_per_record);
-                rec->records_written++;
+                if (eni_edf_write_record((eni_edf_file_t *)rec->file_handle, buf,
+                                         samples_per_record) == ENI_OK) {
+                    rec->records_written++;
+                    rec->samples_written += (uint64_t)samples_per_record;
+                }
             }
-            rec->samples_written += (uint64_t)samples_per_record;
 
             free(buf);
             eni_mutex_lock(&rec->lock);
@@ -175,9 +177,10 @@ eni_status_t eni_recorder_stop(eni_recorder_t *rec)
 
     eni_thread_join(&rec->flush_thread, NULL);
 
-    /* Finalize file */
+    /* Finalize file. This also reports a write that failed earlier. */
+    eni_status_t rc = ENI_OK;
     if (rec->format == ENI_FORMAT_EDF && rec->file_handle) {
-        eni_edf_finalize((eni_edf_file_t *)rec->file_handle);
+        rc = eni_edf_finalize((eni_edf_file_t *)rec->file_handle);
         free(rec->file_handle);
         rec->file_handle = NULL;
     }
@@ -186,7 +189,9 @@ eni_status_t eni_recorder_stop(eni_recorder_t *rec)
     ENI_LOG_INFO("recorder", "stopped: %llu samples, %llu records written",
                  (unsigned long long)rec->samples_written,
                  (unsigned long long)rec->records_written);
-    return ENI_OK;
+    if (rc != ENI_OK)
+        ENI_LOG_ERROR("recorder", "could not write all data to %s", rec->path);
+    return rc;
 }
 
 void eni_recorder_destroy(eni_recorder_t *rec)

@@ -153,7 +153,7 @@ eni_status_t eni_native_write_samples(eni_native_file_t *nf, const double *sampl
         float val = (float)samples[i];
         fwrite(&val, sizeof(float), 1, nf->fp);
     }
-    return ENI_OK;
+    return ferror(nf->fp) ? ENI_ERR_IO : ENI_OK;
 }
 
 eni_status_t eni_native_write_event(eni_native_file_t *nf, double timestamp,
@@ -169,14 +169,16 @@ eni_status_t eni_native_write_event(eni_native_file_t *nf, double timestamp,
     fwrite(&timestamp, 8, 1, nf->fp);
     fwrite(text, 1, (size_t)text_len, nf->fp);
 
-    return ENI_OK;
+    return ferror(nf->fp) ? ENI_ERR_IO : ENI_OK;
 }
 
 eni_status_t eni_native_finalize(eni_native_file_t *nf)
 {
     if (!nf || !nf->fp || !nf->writing) return ENI_ERR_INVALID;
-    fclose(nf->fp);
+    /* Output is buffered: a failed write may only show here */
+    bool failed = ferror(nf->fp) != 0;
+    if (fclose(nf->fp) != 0) failed = true;
     nf->fp = NULL;
     nf->writing = false;
-    return ENI_OK;
+    return failed ? ENI_ERR_IO : ENI_OK;
 }

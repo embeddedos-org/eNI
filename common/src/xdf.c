@@ -299,7 +299,7 @@ eni_status_t eni_xdf_add_stream(eni_xdf_file_t *xdf, const eni_xdf_stream_t *str
     fwrite(&sid, 1, 4, xdf->fp);
     fwrite(xml, 1, (size_t)xml_len, xdf->fp);
 
-    return ENI_OK;
+    return ferror(xdf->fp) ? ENI_ERR_IO : ENI_OK;
 }
 
 eni_status_t eni_xdf_write_samples(eni_xdf_file_t *xdf, int stream_id,
@@ -315,7 +315,7 @@ eni_status_t eni_xdf_write_samples(eni_xdf_file_t *xdf, int stream_id,
     fwrite(&sid, 1, 4, xdf->fp);
     fwrite(samples, 8, (size_t)num_samples, xdf->fp);
 
-    return ENI_OK;
+    return ferror(xdf->fp) ? ENI_ERR_IO : ENI_OK;
 }
 
 eni_status_t eni_xdf_write_clock_offset(eni_xdf_file_t *xdf, int stream_id, double offset)
@@ -330,7 +330,7 @@ eni_status_t eni_xdf_write_clock_offset(eni_xdf_file_t *xdf, int stream_id, doub
     fwrite(&sid, 1, 4, xdf->fp);
     fwrite(&offset, 1, 8, xdf->fp);
 
-    return ENI_OK;
+    return ferror(xdf->fp) ? ENI_ERR_IO : ENI_OK;
 }
 
 eni_status_t eni_xdf_finalize(eni_xdf_file_t *xdf)
@@ -349,8 +349,10 @@ eni_status_t eni_xdf_finalize(eni_xdf_file_t *xdf)
         fwrite(xml, 1, strlen(xml), xdf->fp);
     }
 
-    fclose(xdf->fp);
+    /* Output is buffered: a failed write may only show here */
+    bool failed = ferror(xdf->fp) != 0;
+    if (fclose(xdf->fp) != 0) failed = true;
     xdf->fp = NULL;
     xdf->writing = false;
-    return ENI_OK;
+    return failed ? ENI_ERR_IO : ENI_OK;
 }

@@ -837,6 +837,79 @@ static void test_edf_bdf_write_short_record_refused(void)
     else PASS();
 }
 
+/* Swap a writer's stream for a read-only one, so that every later write
+ * fails, as it does on a full disk. */
+static void break_stream(FILE **fp, const char *path)
+{
+    fclose(*fp);
+    *fp = fopen(path, "rb");
+    assert(*fp != NULL);
+}
+
+/* Data that did not reach the disk must be reported: every writer used to
+ * return ENI_OK for it, and so did the recorder. */
+static void test_writers_report_failed_writes(void)
+{
+    TEST(writers_report_failed_writes);
+    const char *path = "eni_test_failed_write.tmp";
+    const double samples[4] = {1.0, 2.0, 3.0, 4.0};
+    eni_data_header_t hdr;
+    fill_full_width_header(&hdr);
+    char msg[160] = "";
+
+    static eni_edf_file_t edf;
+    assert(eni_edf_create(&edf, path, &hdr) == ENI_OK);
+    break_stream(&edf.fp, path);
+    eni_status_t w = eni_edf_write_record(&edf, samples, 4);
+    eni_status_t f = eni_edf_finalize(&edf);
+    if (w != ENI_ERR_IO || f != ENI_ERR_IO)
+        snprintf(msg, sizeof(msg), "EDF: write returned %d, finalize %d", (int)w, (int)f);
+
+    eni_bdf_file_t bdf;
+    assert(eni_bdf_create(&bdf, path, &hdr) == ENI_OK);
+    break_stream(&bdf.fp, path);
+    w = eni_bdf_write_record(&bdf, samples, 4);
+    f = eni_bdf_finalize(&bdf);
+    if (!msg[0] && (w != ENI_ERR_IO || f != ENI_ERR_IO))
+        snprintf(msg, sizeof(msg), "BDF: write returned %d, finalize %d", (int)w, (int)f);
+
+    eni_xdf_file_t xdf;
+    eni_xdf_stream_t stream;
+    memset(&stream, 0, sizeof(stream));
+    stream.stream_id = 1;
+    stream.channel_count = 1;
+    assert(eni_xdf_create(&xdf, path) == ENI_OK);
+    assert(eni_xdf_add_stream(&xdf, &stream) == ENI_OK);
+    break_stream(&xdf.fp, path);
+    w = eni_xdf_write_samples(&xdf, 1, samples, 4);
+    f = eni_xdf_finalize(&xdf);
+    if (!msg[0] && (w != ENI_ERR_IO || f != ENI_ERR_IO))
+        snprintf(msg, sizeof(msg), "XDF: write returned %d, finalize %d", (int)w, (int)f);
+
+    eni_native_file_t nf;
+    assert(eni_native_create(&nf, path, &hdr, 0) == ENI_OK);
+    break_stream(&nf.fp, path);
+    w = eni_native_write_samples(&nf, samples, 4);
+    f = eni_native_finalize(&nf);
+    if (!msg[0] && (w != ENI_ERR_IO || f != ENI_ERR_IO))
+        snprintf(msg, sizeof(msg), "native: write returned %d, finalize %d", (int)w, (int)f);
+
+    static eni_recorder_t rec;
+    assert(eni_recorder_init(&rec, ENI_FORMAT_EDF, &hdr) == ENI_OK);
+    assert(eni_recorder_start(&rec, path) == ENI_OK);
+    break_stream(&((eni_edf_file_t *)rec.file_handle)->fp, path);
+    assert(eni_recorder_push_samples(&rec, samples, 4) == ENI_OK);
+    f = eni_recorder_stop(&rec);
+    if (!msg[0] && (f != ENI_ERR_IO || rec.records_written != 0 || rec.samples_written != 0))
+        snprintf(msg, sizeof(msg), "recorder: stop returned %d with %llu records counted",
+                 (int)f, (unsigned long long)rec.records_written);
+    eni_recorder_destroy(&rec);
+    remove(path);
+
+    if (msg[0]) FAIL(msg);
+    else PASS();
+}
+
 /* The mirror case: an oversized call used to write one record, silently drop
  * the tail and still advance num_records, so the caller lost data and was
  * told it had succeeded. It must now be refused like a short one, leaving the
@@ -996,6 +1069,7 @@ int main(void)
     test_recorder_stop_with_partial_record();
     test_edf_bdf_write_short_record_refused();
     test_edf_bdf_write_long_record_refused();
+    test_writers_report_failed_writes();
     test_edf_bdf_record_samples_stored();
     printf("\n%d/%d tests passed\n", tests_passed, tests_run);
     return tests_failed > 0 ? 1 : 0;

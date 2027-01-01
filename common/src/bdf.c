@@ -235,6 +235,7 @@ eni_status_t eni_bdf_write_record(eni_bdf_file_t *bdf, const double *samples, in
             fwrite(b, 1, 3, bdf->fp);
         }
     }
+    if (ferror(bdf->fp)) return ENI_ERR_IO; /* disk full, for example */
     bdf->header.num_records++;
     return ENI_OK;
 }
@@ -244,8 +245,10 @@ eni_status_t eni_bdf_finalize(eni_bdf_file_t *bdf)
     if (!bdf || !bdf->fp || !bdf->writing) return ENI_ERR_INVALID;
     fseek(bdf->fp, 236, SEEK_SET);
     bdf_write_fixed_int(bdf->fp, (int)bdf->header.num_records, 8);
-    fclose(bdf->fp);
+    /* Output is buffered: a failed write may only show here */
+    bool failed = ferror(bdf->fp) != 0;
+    if (fclose(bdf->fp) != 0) failed = true;
     bdf->fp = NULL;
     bdf->writing = false;
-    return ENI_OK;
+    return failed ? ENI_ERR_IO : ENI_OK;
 }
