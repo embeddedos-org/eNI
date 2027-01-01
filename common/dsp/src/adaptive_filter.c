@@ -69,9 +69,10 @@ int eni_lms_filter_block(eni_lms_filter_t *f,
     if (!f->initialised) return -3;
 
     for (uint32_t n = 0; n < len; n++) {
-        float e = eni_lms_update(f, input[n], desired[n]);
+        float d = desired[n]; /* error may be the same buffer as desired */
+        float e = eni_lms_update(f, input[n], d);
         if (error)  error[n]  = e;
-        if (output) output[n] = desired[n] - e;
+        if (output) output[n] = d - e;
     }
     return 0;
 }
