@@ -569,18 +569,19 @@ int main(int argc, char *argv[])
 
     const char *cmd = argv[1];
 
-    if (strcmp(cmd, "version") == 0 || strcmp(cmd, "--version") == 0) {
-        printf("ENI v%s\n", ENI_VERSION_STRING);
-        return 0;
-    }
-
-    /* --help anywhere, so that "eni run-min --help" explains the options. */
+    /* --help anywhere, so that "eni run-min --help" explains the options.
+     * It comes before every command, "version" included. */
     int want_help = strcmp(cmd, "help") == 0;
     for (int i = 1; i < argc; i++) {
         if (strcmp(argv[i], "--help") == 0 || strcmp(argv[i], "-h") == 0) want_help = 1;
     }
     if (want_help) {
         print_usage();
+        return 0;
+    }
+
+    if (strcmp(cmd, "version") == 0 || strcmp(cmd, "--version") == 0) {
+        printf("ENI v%s\n", ENI_VERSION_STRING);
         return 0;
     }
 

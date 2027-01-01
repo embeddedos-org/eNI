@@ -706,6 +706,9 @@ if(ENI_BUILD_CLI)
     eni_add_cli_test(eni_cli_help_flag_after_command
         ARGS "run-min --help" EXPECT_EXIT zero
         REQUIRE "Usage: eni <command>" FORBID "unknown option|${ENI_CLI_NO_RUN}")
+    eni_add_cli_test(eni_cli_help_flag_after_version
+        ARGS "version --help" EXPECT_EXIT zero
+        REQUIRE "Usage: eni <command>")
     eni_add_cli_test(eni_cli_version_flag
         ARGS "--version" EXPECT_EXIT zero
         REQUIRE "ENI v[0-9]" FORBID "Unknown command")
