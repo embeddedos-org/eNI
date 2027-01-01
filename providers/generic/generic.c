@@ -154,9 +154,9 @@ static eni_status_t generic_start(eni_provider_t *prov)
             return ENI_ERR_CONNECT;
         }
 
-        /* For UDP, connect() sets the default destination */
-        if (connect(ctx->sock, res->ai_addr, (socklen_t)res->ai_addrlen) != 0) {
-            ENI_LOG_ERROR("generic", "UDP connect failed to %s:%d", host, port);
+        /* This provider only receives, so it must own the port the data is sent to */
+        if (bind(ctx->sock, res->ai_addr, (socklen_t)res->ai_addrlen) != 0) {
+            ENI_LOG_ERROR("generic", "UDP bind failed on %s:%d", host, port);
             sock_close(ctx->sock);
             ctx->sock = SOCK_INVALID;
             freeaddrinfo(res);
