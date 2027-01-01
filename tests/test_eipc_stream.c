@@ -12,6 +12,62 @@ static int tests_run = 0, tests_passed = 0, tests_failed = 0;
 
 static eni_stream_session_t session; /* large ring buffer: keep it off the stack */
 
+#ifndef _WIN32
+#include <arpa/inet.h>
+#include <netinet/in.h>
+#include <signal.h>
+#include <sys/socket.h>
+#include <sys/time.h>
+#include <unistd.h>
+
+/* Listen on loopback; *port 0 picks a free port and stores it. */
+static int listen_loopback(uint16_t *port)
+{
+    struct sockaddr_in addr;
+    socklen_t len = sizeof(addr);
+    int on = 1;
+    memset(&addr, 0, sizeof(addr));
+    addr.sin_family = AF_INET;
+    addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    addr.sin_port = htons(*port);
+
+    int fd = socket(AF_INET, SOCK_STREAM, 0);
+    assert(fd >= 0);
+    assert(setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &on, sizeof(on)) == 0);
+    assert(bind(fd, (struct sockaddr *)&addr, sizeof(addr)) == 0);
+    assert(listen(fd, 4) == 0);
+    assert(getsockname(fd, (struct sockaddr *)&addr, &len) == 0);
+    *port = ntohs(addr.sin_port);
+    return fd;
+}
+
+/* Accept one client; reading from it gives up after two seconds. */
+static int accept_client(int listener)
+{
+    const struct timeval tv = {2, 0};
+    int fd = accept(listener, NULL, NULL);
+    assert(fd >= 0);
+    assert(setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv)) == 0);
+    return fd;
+}
+
+/* Reset the connection from the server side, then send until the client
+ * notices. Returns the number of packets that were sent before that. */
+static uint32_t break_link(eni_stream_session_t *s, int conn)
+{
+    const struct linger lg = {1, 0};
+    const float sample = 1.f;
+    uint32_t sent = 0;
+    assert(setsockopt(conn, SOL_SOCKET, SO_LINGER, &lg, sizeof(lg)) == 0);
+    close(conn);
+    while (eni_stream_send(s, &sample, 1, 0u) == ENI_STREAM_OK) {
+        assert(++sent < 1000u);
+        usleep(1000);
+    }
+    return sent;
+}
+#endif
+
 static void test_local_buffer_raw(void)
 {
     TEST(stream_local_buffer_raw);
@@ -77,6 +133,42 @@ static void test_connect_refused(void)
     PASS();
 }
 
+#ifndef _WIN32
+static void test_flush_reports_loss(void)
+{
+    TEST(stream_flush_reports_loss);
+    signal(SIGPIPE, SIG_IGN); /* a send after the reset must return an error */
+
+    /* auto_reconnect 0: the broken socket stays; 1: reconnecting fails too */
+    for (int reconnect = 0; reconnect < 2; reconnect++) {
+        uint16_t port = 0;
+        int listener = listen_loopback(&port);
+        eni_stream_config_t cfg;
+        memset(&cfg, 0, sizeof(cfg));
+        cfg.endpoint = "127.0.0.1";
+        cfg.port = port;
+        cfg.auto_reconnect = reconnect;
+        assert(eni_stream_init(&session, &cfg) == ENI_STREAM_OK);
+        assert(eni_stream_connect(&session) == ENI_STREAM_OK);
+
+        int conn = accept_client(listener);
+        close(listener);
+        uint32_t sent = break_link(&session, conn);
+        assert(session.ring_count == 1);
+
+        /* The queued packet cannot be delivered: an error and a drop, not a send */
+        uint32_t packets = 0, drops = 0;
+        assert(eni_stream_flush(&session) != ENI_STREAM_OK);
+        eni_stream_get_stats(&session, NULL, &packets, &drops);
+        assert(packets == sent && drops == 1u);
+        assert(session.ring_count == 0);
+        assert(eni_stream_flush(&session) == ENI_STREAM_OK); /* nothing left to lose */
+        eni_stream_deinit(&session);
+    }
+    PASS();
+}
+#endif
+
 static void test_null_args(void)
 {
     TEST(stream_null_args);
@@ -94,6 +186,9 @@ int main(void)
     test_local_buffer_raw();
     test_local_buffer_delta();
     test_connect_refused();
+#ifndef _WIN32
+    test_flush_reports_loss();
+#endif
     test_null_args();
     printf("\n%d/%d tests passed\n", tests_passed, tests_run);
     return tests_failed > 0 ? 1 : 0;

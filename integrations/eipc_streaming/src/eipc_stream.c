@@ -222,12 +222,15 @@ eni_stream_status_t eni_stream_flush(eni_stream_session_t *session)
 {
     if (!session || !session->initialized) return ENI_STREAM_ERR_INIT;
 
-    /* Flush remaining packets in the ring buffer */
+    /* Flush remaining packets in the ring buffer. Without a connection they
+     * cannot be sent (local buffer mode counts as connected). */
+    eni_stream_status_t st = ENI_STREAM_OK;
     while (session->ring_count > 0) {
         eni_stream_packet_t *pkt = &session->ring[session->ring_tail];
-        eni_stream_status_t st = stream_send_packet(session, pkt);
+        st = session->connected ? stream_send_packet(session, pkt) : ENI_STREAM_ERR_CONNECT;
         if (st != ENI_STREAM_OK) {
             /* Can't flush, discard remaining */
+            session->drops += (uint32_t)session->ring_count;
             break;
         }
         session->bytes_sent += pkt->data_len;
@@ -241,7 +244,7 @@ eni_stream_status_t eni_stream_flush(eni_stream_session_t *session)
     session->ring_tail = 0;
     session->ring_count = 0;
 
-    return ENI_STREAM_OK;
+    return st;
 }
 
 eni_stream_status_t eni_stream_disconnect(eni_stream_session_t *session)
