@@ -132,12 +132,15 @@ eni_status_t eni_recorder_push_samples(eni_recorder_t *rec, const double *sample
 
     eni_mutex_lock(&rec->lock);
 
+    /* All or nothing: storing part of a push would shift every later sample
+     * to another channel. */
+    if (count > ENI_RECORDER_RING_SIZE - rec->ring_count) {
+        eni_mutex_unlock(&rec->lock);
+        ENI_LOG_WARN("recorder", "ring buffer full, dropping samples");
+        return ENI_ERR_OVERFLOW;
+    }
+
     for (int i = 0; i < count; i++) {
-        if (rec->ring_count >= ENI_RECORDER_RING_SIZE) {
-            eni_mutex_unlock(&rec->lock);
-            ENI_LOG_WARN("recorder", "ring buffer full, dropping samples");
-            return ENI_ERR_OVERFLOW;
-        }
         rec->ring[rec->ring_tail] = samples[i];
         rec->ring_tail = (rec->ring_tail + 1) % ENI_RECORDER_RING_SIZE;
         rec->ring_count++;

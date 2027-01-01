@@ -50,6 +50,8 @@ typedef struct {
 eni_status_t eni_recorder_init(eni_recorder_t *rec, eni_data_format_t format,
                                 const eni_data_header_t *header);
 eni_status_t eni_recorder_start(eni_recorder_t *rec, const char *path);
+/* Queue count samples. Returns ENI_ERR_OVERFLOW, and queues none of them, when
+ * they do not all fit in the ring buffer. */
 eni_status_t eni_recorder_push_samples(eni_recorder_t *rec, const double *samples, int count);
 eni_status_t eni_recorder_pause(eni_recorder_t *rec);
 eni_status_t eni_recorder_resume(eni_recorder_t *rec);

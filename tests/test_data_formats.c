@@ -763,6 +763,40 @@ static void test_recorder_stop_with_partial_record(void)
     PASS();
 }
 
+/* A push that does not fit must queue nothing. The position in the ring decides
+ * which channel a sample belongs to, so half a push moves all later samples to
+ * another channel. */
+static void test_recorder_push_is_all_or_nothing(void)
+{
+    TEST(recorder_push_is_all_or_nothing);
+    const char *path = "eni_test_recorder_push.edf";
+    static eni_recorder_t rec;
+    static double block[ENI_RECORDER_RING_SIZE];
+
+    /* One record is the whole ring, so nothing is flushed before it is full. */
+    eni_data_header_t hdr;
+    fill_full_width_header(&hdr);
+    hdr.channels[0].samples_per_record = ENI_RECORDER_RING_SIZE;
+    assert(eni_recorder_init(&rec, ENI_FORMAT_EDF, &hdr) == ENI_OK);
+    assert(eni_recorder_start(&rec, path) == ENI_OK);
+    assert(eni_recorder_push_samples(&rec, block, ENI_RECORDER_RING_SIZE - 1) == ENI_OK);
+
+    const double frame[3] = { 1.0, 2.0, 3.0 };
+    eni_status_t rc = eni_recorder_push_samples(&rec, frame, 3);
+    assert(eni_recorder_stop(&rec) == ENI_OK);
+    unsigned long long written = (unsigned long long)rec.samples_written;
+    eni_recorder_destroy(&rec);
+    remove(path);
+
+    if (rc != ENI_ERR_OVERFLOW) {
+        FAIL("a push that does not fit was not reported");
+    } else if (written != 0) {
+        FAIL("part of the refused push was stored and completed a record");
+    } else {
+        PASS();
+    }
+}
+
 /* Two channels of 2 samples per record: a record is 4 samples. A call with
  * fewer must be refused, not written as a short record that shifts every
  * record after it. */
@@ -994,6 +1028,7 @@ int main(void)
     test_xdf_open_sets_sample_count();
     test_xdf_open_bounds_sample_count_to_file();
     test_recorder_stop_with_partial_record();
+    test_recorder_push_is_all_or_nothing();
     test_edf_bdf_write_short_record_refused();
     test_edf_bdf_write_long_record_refused();
     test_edf_bdf_record_samples_stored();
