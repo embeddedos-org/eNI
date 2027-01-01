@@ -167,6 +167,46 @@ static eni_onnx_status_t parse_node(pb_reader_t *r, eni_onnx_layer_t *layer)
     return ENI_ONNX_OK;
 }
 
+/* ---- Integer initializers stored as varints ----------------------------- */
+
+/** Bytes per element in raw_data of a type whose values use int32_data. */
+static uint32_t int32_data_width(eni_onnx_dtype_t dtype)
+{
+    switch ((uint32_t)dtype) {
+    case 2: case 3: case 9:             /* UINT8, INT8, BOOL */
+        return 1;
+    case 4: case 5: case 10: case 16:   /* UINT16, INT16, FLOAT16, BFLOAT16 */
+        return 2;
+    default:
+        return 4;
+    }
+}
+
+/** Decode packed varints to little-endian elements, the form raw_data has. */
+static eni_onnx_status_t store_varints(pb_reader_t *r, uint32_t width,
+                                       eni_onnx_tensor_t *tensor,
+                                       uint8_t *raw_buf, uint32_t *raw_used,
+                                       uint32_t raw_max)
+{
+    const uint8_t *data;
+    uint32_t len;
+    if (!pb_read_bytes(r, &data, &len)) return ENI_ONNX_OK;
+
+    pb_reader_t vals = {data, 0, len};
+    uint32_t pos = *raw_used;
+    while (pb_has_data(&vals)) {
+        uint64_t v = pb_read_varint(&vals);
+        if (width > raw_max - pos) return ENI_ONNX_ERR_TENSOR_SIZE;
+        for (uint32_t b = 0; b < width; b++) {
+            raw_buf[pos++] = (uint8_t)(v >> (8 * b));
+        }
+    }
+    tensor->data_offset = *raw_used;
+    tensor->data_size   = pos - *raw_used;
+    *raw_used = pos;
+    return ENI_ONNX_OK;
+}
+
 /* ---- Parse a TensorProto ------------------------------------------------ */
 
 static eni_onnx_status_t parse_tensor(pb_reader_t *r,
@@ -195,8 +235,14 @@ static eni_onnx_status_t parse_tensor(pb_reader_t *r,
         case 8: /* name */
             pb_read_string(r, tensor->name, ENI_ONNX_MAX_NAME_LEN);
             break;
-        case 4: /* float_data */
         case 5: /* int32_data */
+        case 7: { /* int64_data */
+            uint32_t width = (field == 7) ? 8 : int32_data_width(tensor->dtype);
+            eni_onnx_status_t st = store_varints(r, width, tensor, raw_buf, raw_used, raw_max);
+            if (st != ENI_ONNX_OK) return st;
+            break;
+        }
+        case 4: /* float_data */
         case 9: { /* raw_data */
             const uint8_t *data;
             uint32_t len;
