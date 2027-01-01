@@ -2,12 +2,29 @@
 // Copyright (c) 2026 EoS Project
 // ISO/IEC 25000 | ISO/IEC/IEEE 15288:2023
 
+#if !defined(_WIN32) && !defined(_POSIX_C_SOURCE)
+#define _POSIX_C_SOURCE 200809L /* dup, dup2, fileno */
+#endif
 #include <stdio.h>
 #include <string.h>
+#ifdef _WIN32
+#include <io.h>
+#define fw_dup    _dup
+#define fw_dup2   _dup2
+#define fw_close  _close
+#define fw_fileno _fileno
+#else
+#include <unistd.h>
+#define fw_dup    dup
+#define fw_dup2   dup2
+#define fw_close  close
+#define fw_fileno fileno
+#endif
 #include "eni/common.h"
 #include "eni_fw/stream_bus.h"
 #include "eni_fw/router.h"
 #include "eni_fw/feedback.h"
+#include "eni_fw/observability.h"
 #include <math.h>
 
 static int tests_run = 0, tests_passed = 0, tests_failed = 0;
@@ -65,6 +82,42 @@ static void test_fw_feedback_init_nan_max(void)
     PASS();
 }
 
+/* The part after the dot is nanoseconds: 5 ms must print as .005000000. */
+static void test_audit_dump_timestamp(void)
+{
+    TEST(audit_dump_timestamp);
+    static eni_fw_observability_t obs;
+    eni_fw_observability_init(&obs, true, true, false);
+    eni_fw_observability_audit(&obs, "select", "test", ENI_OK);
+    obs.audit_log[0].timestamp.sec  = 1700000000u;
+    obs.audit_log[0].timestamp.nsec = 5000000u;
+
+    /* dump_audit() prints to stdout: send that to a file for the call. */
+    FILE *out = tmpfile();
+    if (!out) { FAIL("tmpfile failed"); return; }
+    fflush(stdout);
+    int saved = fw_dup(fw_fileno(stdout));
+    if (saved < 0 || fw_dup2(fw_fileno(out), fw_fileno(stdout)) < 0) {
+        fclose(out); FAIL("cannot redirect stdout"); return;
+    }
+    eni_fw_observability_dump_audit(&obs, 0);
+    fflush(stdout);
+    fw_dup2(saved, fw_fileno(stdout));
+    fw_close(saved);
+
+    char text[512];
+    rewind(out);
+    size_t n = fread(text, 1, sizeof(text) - 1, out);
+    text[n] = '\0';
+    fclose(out);
+    if (!strstr(text, "[1700000000.005000000] select from test")) {
+        printf("got: %s", text);
+        FAIL("expected [1700000000.005000000]");
+        return;
+    }
+    PASS();
+}
+
 int main(void)
 {
     printf("=== ENI Framework Tests ===\n\n");
@@ -72,6 +125,7 @@ int main(void)
     test_stream_bus_push_pop();
     test_router_classify();
     test_fw_feedback_init_nan_max();
+    test_audit_dump_timestamp();
     printf("\n=== Results: %d/%d passed, %d failed ===\n",
            tests_passed, tests_run, tests_failed);
     return tests_failed > 0 ? 1 : 0;
