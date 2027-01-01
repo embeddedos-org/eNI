@@ -558,6 +558,32 @@ static void test_later_member_adds_class(void)
     PASS();
 }
 
+/* A decoder set up for 2 classes is replaced by one with 4. The nn decoder
+ * lists motor_execute last, so it is only ranked if the new count is used. */
+static void test_swap_model_with_more_classes(void)
+{
+    TEST(swap_model_with_more_classes);
+    eni_fw_decoder_t dec;
+    eni_decoder_config_t cfg;
+    memset(&cfg, 0, sizeof(cfg));
+    cfg.num_classes = 2;
+    if (eni_fw_decoder_init(&dec, &eni_decoder_energy_ops, &cfg) != ENI_OK) { FAIL("init failed"); return; }
+    cfg.num_classes = 4;
+    eni_status_t rc = eni_fw_decoder_swap_model(&dec, 0, &eni_decoder_nn_ops, &cfg);
+    eni_dsp_features_t feat;
+    make_features(&feat);
+    eni_event_t ev;
+    if (rc == ENI_OK) rc = eni_fw_decoder_process(&dec, &feat, &ev);
+    eni_fw_decoder_shutdown(&dec);
+    if (rc != ENI_OK) { FAIL("swap or process failed"); return; }
+    if (strcmp(ev.payload.intent.name, "motor_execute") != 0) {
+        printf("got '%s' %.4f ", ev.payload.intent.name, (double)ev.payload.intent.confidence);
+        FAIL("expected 'motor_execute'");
+        return;
+    }
+    PASS();
+}
+
 int main(void)
 {
     printf("=== ENI Framework Decoder Ensemble Tests ===\n\n");
@@ -575,6 +601,7 @@ int main(void)
     test_ensemble_nn_then_energy();
     test_single_decoder_unchanged();
     test_later_member_adds_class();
+    test_swap_model_with_more_classes();
     printf("\n=== Results: %d/%d passed, %d failed ===\n",
            tests_passed, tests_run, tests_failed);
     return tests_failed > 0 ? 1 : 0;
