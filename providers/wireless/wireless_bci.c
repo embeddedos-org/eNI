@@ -327,15 +327,23 @@ int eni_wbci_poll(eni_wbci_t *bci, float *samples,
     if (bci->rx_count > 0) {
         eni_wbci_raw_pkt_t *pkt = &bci->rx_ring[bci->rx_tail];
 
+        /* A packet that does not hold every channel cannot be decoded:
+         * seq + status + 3 bytes per channel + checksum. */
+        if (pkt->len < 2 + 3 * bci->config.num_channels + 1 ||
+            pkt->len > ENI_WBCI_PACKET_SIZE) {
+            bci->pkts_dropped++;
+            bci->rx_tail = ring_next(bci->rx_tail, ENI_WBCI_RX_RING_SIZE);
+            bci->rx_count--;
+            return ENI_WBCI_ERR_IO;
+        }
+
         /* Verify checksum */
-        if (pkt->len > 1) {
-            uint8_t expected = compute_checksum(pkt->raw, pkt->len - 1);
-            if (pkt->raw[pkt->len - 1] != expected) {
-                bci->crc_errors++;
-                bci->rx_tail = ring_next(bci->rx_tail, ENI_WBCI_RX_RING_SIZE);
-                bci->rx_count--;
-                return ENI_WBCI_ERR_IO;
-            }
+        uint8_t expected = compute_checksum(pkt->raw, pkt->len - 1);
+        if (pkt->raw[pkt->len - 1] != expected) {
+            bci->crc_errors++;
+            bci->rx_tail = ring_next(bci->rx_tail, ENI_WBCI_RX_RING_SIZE);
+            bci->rx_count--;
+            return ENI_WBCI_ERR_IO;
         }
 
         decode_raw_to_samples(pkt, bci->samples, bci->config.num_channels);
