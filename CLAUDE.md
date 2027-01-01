@@ -136,7 +136,7 @@ read differently is a defect in the rule, and it will recur until it is fixed.
 ## CMake
 
 ```bash
-cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug
-cmake --build build -j
-ctest --test-dir build --output-on-failure
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug -DENI_BUILD_TESTS=ON
+cmake --build build --config Debug -j
+ctest --test-dir build -C Debug --output-on-failure --no-tests=error
 ```
