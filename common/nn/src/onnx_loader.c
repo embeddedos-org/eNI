@@ -307,14 +307,22 @@ eni_onnx_status_t eni_onnx_load_from_buffer(eni_onnx_model_t *model,
             uint32_t sub_len;
             if (pb_read_bytes(&r, &sub_data, &sub_len)) {
                 pb_reader_t sub = {sub_data, 0, sub_len};
+                char domain[ENI_ONNX_MAX_NAME_LEN] = "";
+                uint32_t version = 0;
                 while (pb_has_data(&sub)) {
                     uint32_t sw;
                     uint32_t sf = pb_read_tag(&sub, &sw);
-                    if (sf == 2) {
-                        model->opset_version = (uint32_t)pb_read_varint(&sub);
+                    if (sf == 1) {
+                        pb_read_string(&sub, domain, sizeof(domain));
+                    } else if (sf == 2) {
+                        version = (uint32_t)pb_read_varint(&sub);
                     } else {
                         pb_skip_field(&sub, sw);
                     }
+                }
+                /* A model lists one version per operator domain. */
+                if (domain[0] == '\0' || strcmp(domain, "ai.onnx") == 0) {
+                    model->opset_version = version;
                 }
             }
             break;
