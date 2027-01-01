@@ -14,7 +14,7 @@ target_include_directories(eni_sim PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}/include
 )
 
-target_link_libraries(eni_sim PRIVATE m)
+target_link_libraries(eni_sim PRIVATE eni_platform m)
 
 # --- Tests ----------------------------------------------------------------
 option(ENI_SIM_BUILD_TESTS "Build simulation tests" OFF)

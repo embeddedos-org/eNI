@@ -31,7 +31,7 @@ extern "C" {
 
 /** Simulation clock mode. */
 typedef enum {
-    ENI_SIM_CLOCK_REALTIME,     /**< Wall-clock pacing. */
+    ENI_SIM_CLOCK_REALTIME,     /**< eni_sim_run() keeps pace with the wall clock. */
     ENI_SIM_CLOCK_FAST,         /**< As fast as possible. */
     ENI_SIM_CLOCK_STEPPED       /**< Manual tick advance. */
 } eni_sim_clock_mode_t;
