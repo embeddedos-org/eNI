@@ -38,6 +38,7 @@ typedef struct {
 } eni_profile_t;
 
 eni_status_t eni_profile_init(eni_profile_t *profile, const char *user_id);
+/* Returns ENI_ERR_IO when the file cannot be opened or not completely written. */
 eni_status_t eni_profile_save(const eni_profile_t *profile, const char *path);
 eni_status_t eni_profile_load(eni_profile_t *profile, const char *path);
 eni_status_t eni_profile_set_channel_cal(eni_profile_t *profile, int channel,

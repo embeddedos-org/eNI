@@ -52,7 +52,13 @@ eni_status_t eni_profile_save(const eni_profile_t *profile, const char *path)
     fprintf(fp, "]\n");
 
     fprintf(fp, "}\n");
-    fclose(fp);
+    /* Output is buffered: a full disk may only show when the file is closed */
+    bool failed = ferror(fp) != 0;
+    if (fclose(fp) != 0) failed = true;
+    if (failed) {
+        ENI_LOG_ERROR("profile", "could not write %s", path);
+        return ENI_ERR_IO;
+    }
 
     ENI_LOG_INFO("profile", "saved profile '%s' to %s", profile->user_id, path);
     return ENI_OK;

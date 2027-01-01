@@ -10,6 +10,10 @@
 #include "eni/profile.h"
 #include "eni/calibration.h"
 #include "eni/transfer.h"
+#ifndef _WIN32
+#include <signal.h>
+#include <sys/resource.h>
+#endif
 
 static int tests_run = 0, tests_passed = 0, tests_failed = 0;
 #define TEST(name) do { tests_run++; printf("  TEST %-40s ", #name); } while(0)
@@ -149,6 +153,37 @@ static void test_profile_load_keeps_channel_calibration(void)
     PASS();
 }
 
+#ifndef _WIN32
+/* A profile that did not reach the disk must not be reported as saved. A file
+ * size limit makes the write fail as a full disk does. */
+static void test_profile_save_reports_failed_write(void)
+{
+    TEST(profile_save_reports_failed_write);
+    const char *path = "eni_test_profile_full.json";
+    eni_profile_t profile;
+    assert(eni_profile_init(&profile, "user-45") == ENI_OK);
+
+    struct rlimit old, small;
+    assert(getrlimit(RLIMIT_FSIZE, &old) == 0);
+    small = old;
+    small.rlim_cur = 64;
+    void (*old_handler)(int) = signal(SIGXFSZ, SIG_IGN);
+    assert(setrlimit(RLIMIT_FSIZE, &small) == 0);
+    eni_status_t rc = eni_profile_save(&profile, path);
+    assert(setrlimit(RLIMIT_FSIZE, &old) == 0);
+    signal(SIGXFSZ, old_handler);
+    remove(path);
+
+    if (rc != ENI_ERR_IO) {
+        char msg[96];
+        snprintf(msg, sizeof(msg), "save returned %d although the file was cut off at 64 bytes", (int)rc);
+        FAIL(msg);
+        return;
+    }
+    PASS();
+}
+#endif
+
 static void test_calibration_pipeline(void)
 {
     TEST(calibration_pipeline);
@@ -253,6 +288,9 @@ int main(void)
     test_session_meta_long_key();
     test_profile_save_load();
     test_profile_load_keeps_channel_calibration();
+#ifndef _WIN32
+    test_profile_save_reports_failed_write();
+#endif
     test_calibration_pipeline();
     test_calibration_baseline_with_offset();
     test_transfer_learning();
