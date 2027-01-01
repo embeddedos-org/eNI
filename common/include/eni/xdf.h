@@ -51,6 +51,8 @@ void         eni_xdf_close(eni_xdf_file_t *xdf);
 
 /* Writing */
 eni_status_t eni_xdf_create(eni_xdf_file_t *xdf, const char *path);
+/* Samples are always written as doubles, so the stream is declared as
+ * "double64" whatever stream->channel_format says. */
 eni_status_t eni_xdf_add_stream(eni_xdf_file_t *xdf, const eni_xdf_stream_t *stream);
 eni_status_t eni_xdf_write_samples(eni_xdf_file_t *xdf, int stream_id,
                                     const double *samples, int num_samples);

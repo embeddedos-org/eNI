@@ -600,6 +600,36 @@ static void test_bdf_header_full_width_fields(void)
     if (ok) PASS();
 }
 
+/* The writer stores doubles only, so it must not declare another format: a
+ * reader that trusts "float32" decodes each double as two floats. */
+static void test_xdf_declares_the_written_format(void)
+{
+    TEST(xdf_declares_the_written_format);
+    const char *path = "eni_test_xdf_format.xdf";
+    eni_xdf_stream_t stream;
+    memset(&stream, 0, sizeof(stream));
+    stream.stream_id = 1;
+    stream.channel_count = 1;
+    strcpy(stream.name, "EEG");
+    strcpy(stream.channel_format, "float32");
+    const double samples[2] = {1.5, 2.5};
+
+    eni_xdf_file_t xdf;
+    assert(eni_xdf_create(&xdf, path) == ENI_OK);
+    assert(eni_xdf_add_stream(&xdf, &stream) == ENI_OK);
+    assert(eni_xdf_write_samples(&xdf, 1, samples, 2) == ENI_OK);
+    assert(eni_xdf_finalize(&xdf) == ENI_OK);
+
+    assert(eni_xdf_open(&xdf, path) == ENI_OK);
+    bool ok = strcmp(xdf.streams[0].channel_format, "double64") == 0;
+    char msg[96];
+    snprintf(msg, sizeof(msg), "8-byte doubles declared as '%s'", xdf.streams[0].channel_format);
+    eni_xdf_close(&xdf);
+    remove(path);
+    if (ok) PASS();
+    else FAIL(msg);
+}
+
 static void test_annotation_system(void)
 {
     TEST(annotation_system);
@@ -991,6 +1021,7 @@ int main(void)
     test_edf_read_annotations_bounds_scan_to_file();
     test_bdf_header_full_width_fields();
     test_annotation_system();
+    test_xdf_declares_the_written_format();
     test_xdf_open_sets_sample_count();
     test_xdf_open_bounds_sample_count_to_file();
     test_recorder_stop_with_partial_record();
