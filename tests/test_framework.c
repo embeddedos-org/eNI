@@ -8,6 +8,7 @@
 #include "eni_fw/stream_bus.h"
 #include "eni_fw/router.h"
 #include "eni_fw/feedback.h"
+#include "eni_fw/health.h"
 #include <math.h>
 
 static int tests_run = 0, tests_passed = 0, tests_failed = 0;
@@ -36,6 +37,46 @@ static void test_stream_bus_push_pop(void)
     eni_event_t popped;
     eni_fw_stream_bus_pop(&g_bus, &popped);
     if (popped.type != ENI_EVENT_INTENT) { FAIL("wrong type"); return; }
+    PASS();
+}
+
+static eni_health_status_t fixed_health(void *ctx)
+{
+    return *(const eni_health_status_t *)ctx;
+}
+
+static void test_health_unknown_is_not_healthy(void)
+{
+    TEST(health_unknown_is_not_healthy);
+    static const struct { eni_health_status_t a, b, want; } cases[] = {
+        { ENI_HEALTH_UNKNOWN,   ENI_HEALTH_UNKNOWN,  ENI_HEALTH_UNKNOWN },
+        { ENI_HEALTH_HEALTHY,   ENI_HEALTH_UNKNOWN,  ENI_HEALTH_UNKNOWN },
+        { ENI_HEALTH_UNKNOWN,   ENI_HEALTH_HEALTHY,  ENI_HEALTH_UNKNOWN },
+        { ENI_HEALTH_HEALTHY,   ENI_HEALTH_HEALTHY,  ENI_HEALTH_HEALTHY },
+        { ENI_HEALTH_UNKNOWN,   ENI_HEALTH_DEGRADED, ENI_HEALTH_DEGRADED },
+        { ENI_HEALTH_UNHEALTHY, ENI_HEALTH_UNKNOWN,  ENI_HEALTH_UNHEALTHY },
+        { ENI_HEALTH_UNHEALTHY, ENI_HEALTH_DEGRADED, ENI_HEALTH_UNHEALTHY },
+    };
+    eni_health_monitor_t hm;
+    eni_health_status_t a, b;
+    eni_health_report_t report;
+    if (eni_health_monitor_init(&hm, 0) != ENI_OK) { FAIL("init failed"); return; }
+    eni_health_monitor_register(&hm, "a", fixed_health, &a, 0);
+    eni_health_monitor_register(&hm, "b", fixed_health, &b, 0);
+
+    const char *wrong = NULL;
+    if (eni_health_monitor_get_status(&hm) != ENI_HEALTH_UNKNOWN)
+        wrong = "no check has run: expected UNKNOWN";
+    for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]) && !wrong; i++) {
+        a = cases[i].a;
+        b = cases[i].b;
+        eni_health_monitor_tick(&hm);
+        eni_health_monitor_get_report(&hm, &report);
+        if (eni_health_monitor_get_status(&hm) != cases[i].want) wrong = "wrong combined status";
+        else if (report.overall != cases[i].want) wrong = "report disagrees with get_status";
+    }
+    eni_health_monitor_destroy(&hm);
+    if (wrong) { FAIL(wrong); return; }
     PASS();
 }
 
@@ -70,6 +111,7 @@ int main(void)
     printf("=== ENI Framework Tests ===\n\n");
     test_stream_bus_empty();
     test_stream_bus_push_pop();
+    test_health_unknown_is_not_healthy();
     test_router_classify();
     test_fw_feedback_init_nan_max();
     printf("\n=== Results: %d/%d passed, %d failed ===\n",

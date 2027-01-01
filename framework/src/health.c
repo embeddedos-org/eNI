@@ -87,14 +87,24 @@ void eni_health_monitor_heartbeat(eni_health_monitor_t *hm)
         hm->last_heartbeat_ms = eni_platform_monotonic_ms();
 }
 
+/* The more serious of two states. ENI_HEALTH_UNKNOWN is the lowest enum value,
+ * but a check that has not run yet must not be hidden by healthy ones. */
+static eni_health_status_t worse_status(eni_health_status_t a, eni_health_status_t b)
+{
+    if (a == ENI_HEALTH_UNKNOWN || b == ENI_HEALTH_UNKNOWN) {
+        eni_health_status_t other = (a == ENI_HEALTH_UNKNOWN) ? b : a;
+        return other > ENI_HEALTH_HEALTHY ? other : ENI_HEALTH_UNKNOWN;
+    }
+    return a > b ? a : b;
+}
+
 eni_health_status_t eni_health_monitor_get_status(const eni_health_monitor_t *hm)
 {
     if (!hm || !hm->initialized) return ENI_HEALTH_UNKNOWN;
 
     eni_health_status_t worst = ENI_HEALTH_HEALTHY;
     for (int i = 0; i < hm->check_count; i++) {
-        if (hm->checks[i].last_status > worst)
-            worst = hm->checks[i].last_status;
+        worst = worse_status(worst, hm->checks[i].last_status);
     }
     return worst;
 }
@@ -111,8 +121,7 @@ eni_status_t eni_health_monitor_get_report(const eni_health_monitor_t *hm,
         report->entries[i].status = hm->checks[i].last_status;
         report->entries[i].failures = hm->checks[i].consecutive_failures;
         strncpy(report->entries[i].name, hm->checks[i].name, sizeof(report->entries[i].name) - 1);
-        if (hm->checks[i].last_status > report->overall)
-            report->overall = hm->checks[i].last_status;
+        report->overall = worse_status(report->overall, hm->checks[i].last_status);
     }
     report->count = hm->check_count;
     return ENI_OK;

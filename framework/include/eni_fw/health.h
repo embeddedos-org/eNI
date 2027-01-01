@@ -60,6 +60,8 @@ eni_status_t eni_health_monitor_register(eni_health_monitor_t *hm, const char *n
                                           uint32_t interval_ms);
 eni_status_t eni_health_monitor_tick(eni_health_monitor_t *hm);
 void         eni_health_monitor_heartbeat(eni_health_monitor_t *hm);
+/* The most serious state of all checks: UNHEALTHY, then DEGRADED, then UNKNOWN
+ * (a check has not run yet), then HEALTHY. HEALTHY if there are no checks. */
 eni_health_status_t eni_health_monitor_get_status(const eni_health_monitor_t *hm);
 eni_status_t eni_health_monitor_get_report(const eni_health_monitor_t *hm,
                                             eni_health_report_t *report);
