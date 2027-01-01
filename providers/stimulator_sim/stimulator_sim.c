@@ -9,9 +9,28 @@
 typedef struct {
     eni_stim_status_t status;
     eni_stim_params_t last_params;
+    eni_timestamp_t   started;
 } stim_sim_ctx_t;
 
 static stim_sim_ctx_t g_stim_sim;
+
+/* Bring elapsed_ms up to date and end a stimulation whose duration has passed.
+ * A duration of 0 means "until stop()". */
+static void sim_refresh(eni_stimulator_t *stim, stim_sim_ctx_t *ctx) {
+    if (!ctx->status.active) return;
+    eni_timestamp_t now = eni_timestamp_now();
+    int64_t ms = ((int64_t)now.sec - (int64_t)ctx->started.sec) * 1000 +
+                 ((int64_t)now.nsec - (int64_t)ctx->started.nsec) / 1000000;
+    if (ms < 0) ms = 0;
+    if (ms > UINT32_MAX) ms = UINT32_MAX;
+    uint32_t duration = ctx->last_params.duration_ms;
+    if (duration > 0 && ms >= duration) {
+        ms = duration;
+        ctx->status.active = false;
+        stim->active = false;
+    }
+    ctx->status.elapsed_ms = (uint32_t)ms;
+}
 
 static eni_status_t sim_init(eni_stimulator_t *stim, const void *config) {
     (void)config;
@@ -31,6 +50,7 @@ static eni_status_t sim_stimulate(eni_stimulator_t *stim, const eni_stim_params_
     ctx->status.current_type = params->type;
     ctx->status.current_amplitude = params->amplitude;
     ctx->status.elapsed_ms = 0;
+    ctx->started = eni_timestamp_now();
     ctx->status.total_stimulations++;
     stim->active = true;
 
@@ -45,6 +65,7 @@ static eni_status_t sim_stimulate(eni_stimulator_t *stim, const eni_stim_params_
 static eni_status_t sim_stop(eni_stimulator_t *stim) {
     if (!stim) return ENI_ERR_INVALID;
     stim_sim_ctx_t *ctx = (stim_sim_ctx_t *)stim->ctx;
+    sim_refresh(stim, ctx);
     ctx->status.active = false;
     stim->active = false;
     return ENI_OK;
@@ -53,6 +74,7 @@ static eni_status_t sim_stop(eni_stimulator_t *stim) {
 static eni_status_t sim_get_status(eni_stimulator_t *stim, eni_stim_status_t *status) {
     if (!stim || !status) return ENI_ERR_INVALID;
     stim_sim_ctx_t *ctx = (stim_sim_ctx_t *)stim->ctx;
+    sim_refresh(stim, ctx);
     *status = ctx->status;
     return ENI_OK;
 }

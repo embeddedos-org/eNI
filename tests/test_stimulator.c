@@ -298,6 +298,46 @@ static void test_sim_stop(void) {
     PASS("sim_stop");
 }
 
+static void wait_ms(int64_t ms) {
+    eni_timestamp_t t0 = eni_timestamp_now(), t;
+    do {
+        t = eni_timestamp_now();
+    } while (((int64_t)t.sec - (int64_t)t0.sec) * 1000 +
+             ((int64_t)t.nsec - (int64_t)t0.nsec) / 1000000 < ms);
+}
+
+/* A stimulation ends when its duration has passed; it used to stay active. */
+static void test_sim_duration(void) {
+    eni_stimulator_t stim;
+    eni_stim_status_t status;
+    memset(&stim, 0, sizeof(stim));
+    eni_stimulator_sim_ops.init(&stim, NULL);
+
+    eni_stim_params_t params = {0};
+    params.type = ENI_STIM_HAPTIC;
+    params.amplitude = 0.5f;
+    params.duration_ms = 20;
+    assert(eni_stimulator_sim_ops.stimulate(&stim, &params) == ENI_OK);
+    wait_ms(40);
+    assert(eni_stimulator_sim_ops.get_status(&stim, &status) == ENI_OK);
+    assert(status.active == false);
+    assert(status.elapsed_ms == 20);
+    assert(stim.active == false);
+
+    /* No duration: active until stop(), with the elapsed time counted. */
+    params.duration_ms = 0;
+    assert(eni_stimulator_sim_ops.stimulate(&stim, &params) == ENI_OK);
+    wait_ms(20);
+    assert(eni_stimulator_sim_ops.get_status(&stim, &status) == ENI_OK);
+    assert(status.active == true);
+    assert(status.elapsed_ms >= 19);
+    assert(eni_stimulator_sim_ops.stop(&stim) == ENI_OK);
+    assert(stim.active == false);
+
+    eni_stimulator_sim_ops.shutdown(&stim);
+    PASS("sim_duration");
+}
+
 static void test_sim_all_types(void) {
     eni_stimulator_t stim;
     memset(&stim, 0, sizeof(stim));
@@ -335,6 +375,7 @@ int main(void) {
     test_sim_init();
     test_sim_stimulate();
     test_sim_stop();
+    test_sim_duration();
     test_sim_all_types();
     printf("\n=== ALL %d TESTS PASSED ===\n", passed);
     return 0;
