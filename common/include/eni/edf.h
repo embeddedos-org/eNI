@@ -67,6 +67,11 @@ eni_status_t eni_edf_read_record(eni_edf_file_t *edf, int64_t record_idx,
  *
  * Returns ENI_ERR_INVALID when edf is NULL or has no open file handle.
  *
+ * Returns ENI_ERR_IO when the file size or a record cannot be read. The scan
+ * stops there. The annotations stored before it are still valid, but
+ * dropped_count covers only the records scanned, so ENI_ERR_IO is returned
+ * even when dropped_count > 0.
+ *
  * The scan is bounded by the records the file actually contains, not by the
  * record count its header claims, so a malformed header cannot make this
  * run for longer than the file warrants.
@@ -77,6 +82,8 @@ eni_status_t eni_edf_read_record(eni_edf_file_t *edf, int64_t record_idx,
  *       if (rc == ENI_ERR_OVERFLOW)
  *           printf("%d stored, %d lost\n",
  *                  edf->annotation_count, edf->dropped_count);
+ *       else if (rc != ENI_OK)
+ *           printf("read failed (%d): the list is incomplete\n", (int)rc);
  *       for (int i = 0; i < edf->annotation_count; i++)
  *           printf("%.3fs %s\n",
  *                  edf->annotations[i].onset, edf->annotations[i].text);

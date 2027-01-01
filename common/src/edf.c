@@ -208,13 +208,13 @@ eni_status_t eni_edf_read_annotations(eni_edf_file_t *edf)
      * hold this loop in a malloc/fseek/fread cycle for every claimed record.
      * Clamp the scan to the records the file actually contains. */
     int64_t num_records = edf->header.num_records;
-    if (edf->record_size > 0 && fseek(edf->fp, 0, SEEK_END) == 0) {
+    if (edf->record_size > 0) {
+        if (fseek(edf->fp, 0, SEEK_END) != 0) return ENI_ERR_IO;
         long file_size = ftell(edf->fp);
-        if (file_size >= 0) {
-            int64_t avail = ((int64_t)file_size - edf->data_offset) / edf->record_size;
-            if (avail < 0) avail = 0;
-            if (avail < num_records) num_records = avail;
-        }
+        if (file_size < 0) return ENI_ERR_IO;
+        int64_t avail = ((int64_t)file_size - edf->data_offset) / edf->record_size;
+        if (avail < 0) avail = 0;
+        if (avail < num_records) num_records = avail;
     }
 
     for (int64_t r = 0; r < num_records; r++) {
@@ -223,13 +223,19 @@ eni_status_t eni_edf_read_annotations(eni_edf_file_t *edf)
         for (int c = 0; c < annot_ch; c++)
             offset += edf->header.channels[c].samples_per_record * 2;
 
-        if (fseek(edf->fp, (long)offset, SEEK_SET) != 0) continue;
+        /* The scan covers only records the file holds, so a seek or read
+         * that fails is an I/O error, not the end of a short file. */
+        if (fseek(edf->fp, (long)offset, SEEK_SET) != 0) return ENI_ERR_IO;
 
         int annot_bytes = edf->header.channels[annot_ch].samples_per_record * 2;
         char *buf = (char *)malloc((size_t)annot_bytes + 1);
         if (!buf) return ENI_ERR_NOMEM;
 
         size_t nread = fread(buf, 1, (size_t)annot_bytes, edf->fp);
+        if (nread != (size_t)annot_bytes) {
+            free(buf);
+            return ENI_ERR_IO;
+        }
         buf[nread] = '\0';
 
         /* Parse every TAL in the signal. A TAL is
