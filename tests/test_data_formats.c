@@ -689,6 +689,76 @@ static void test_xdf_open_sets_sample_count(void)
     }
 }
 
+/* A Samples chunk holds a sample count and, for each sample, the size of its
+ * time stamp before the values. Write that layout, read it with and without
+ * time stamps, and still read the plain values that eNI used to write. */
+static void test_xdf_samples_chunk_layout(void)
+{
+    TEST(xdf_samples_chunk_layout);
+    const char *path = "eni_test_xdf_layout.xdf";
+    eni_xdf_stream_t stream;
+    memset(&stream, 0, sizeof(stream));
+    stream.stream_id = 3;
+    stream.channel_count = 2;
+    stream.nominal_srate = 100.0;
+    strcpy(stream.name, "EEG");
+
+    eni_xdf_file_t xdf;
+    const double v[12] = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12};
+    assert(eni_xdf_create(&xdf, path) == ENI_OK);
+    assert(eni_xdf_add_stream(&xdf, &stream) == ENI_OK);
+    long start = ftell(xdf.fp);
+    assert(eni_xdf_write_samples(&xdf, 3, v, 4) == ENI_OK);
+    eni_status_t partial = eni_xdf_write_samples(&xdf, 3, v, 3);
+    eni_status_t unknown = eni_xdf_write_samples(&xdf, 99, v, 2);
+
+    /* As another recorder writes it: the first sample has a time stamp */
+    const uint8_t head[10] = { 1, 50, 3, 0, 3, 0, 0, 0, 1, 2 };
+    const uint8_t stamped = 8, unstamped = 0;
+    const double stamp = 1234.5;
+    fwrite(head, 1, 10, xdf.fp);
+    fwrite(&stamped, 1, 1, xdf.fp);
+    fwrite(&stamp, 8, 1, xdf.fp);
+    fwrite(&v[4], 8, 2, xdf.fp);
+    fwrite(&unstamped, 1, 1, xdf.fp);
+    fwrite(&v[6], 8, 2, xdf.fp);
+    /* As eNI used to write it */
+    const uint8_t old_head[8] = { 1, 38, 3, 0, 3, 0, 0, 0 };
+    fwrite(old_head, 1, 8, xdf.fp);
+    fwrite(&v[8], 8, 4, xdf.fp);
+    assert(eni_xdf_finalize(&xdf) == ENI_OK);
+
+    /* length 45 = tag 2 + id 4 + count 5 + 2 x (1 + 2 x 8) */
+    const uint8_t want[14] = { 1, 45, 3, 0, 3, 0, 0, 0, 4, 2, 0, 0, 0, 0 };
+    uint8_t raw[14] = {0};
+    FILE *fp = fopen(path, "rb");
+    assert(fp && fseek(fp, start, SEEK_SET) == 0 && fread(raw, 1, 14, fp) == 14);
+    fclose(fp);
+
+    double got[16] = {0};
+    int n = 0;
+    assert(eni_xdf_open(&xdf, path) == ENI_OK);
+    long long sample_count = (long long)xdf.streams[0].sample_count;
+    assert(eni_xdf_read_samples(&xdf, 3, got, 16, &n) == ENI_OK);
+    eni_xdf_close(&xdf);
+    remove(path);
+
+    bool same = n == 12;
+    for (int i = 0; same && i < 12; i++) same = got[i] == v[i];
+    if (memcmp(raw, want, sizeof(want)) != 0) {
+        FAIL("written chunk does not have the XDF layout");
+    } else if (!same || sample_count != 6) {
+        char msg[160];
+        snprintf(msg, sizeof(msg), "sample_count=%lld, read %d of 12 values, value 4 is %g",
+                 sample_count, n, got[4]);
+        FAIL(msg);
+    } else if (partial != ENI_ERR_INVALID || unknown != ENI_ERR_NOT_FOUND) {
+        FAIL("a partial sample or an unknown stream was accepted");
+    } else {
+        PASS();
+    }
+}
+
 #ifndef _WIN32
 static void recorder_stop_timeout(int sig)
 {
@@ -992,6 +1062,7 @@ int main(void)
     test_bdf_header_full_width_fields();
     test_annotation_system();
     test_xdf_open_sets_sample_count();
+    test_xdf_samples_chunk_layout();
     test_xdf_open_bounds_sample_count_to_file();
     test_recorder_stop_with_partial_record();
     test_edf_bdf_write_short_record_refused();

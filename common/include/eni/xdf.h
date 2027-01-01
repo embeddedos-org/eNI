@@ -52,6 +52,10 @@ void         eni_xdf_close(eni_xdf_file_t *xdf);
 /* Writing */
 eni_status_t eni_xdf_create(eni_xdf_file_t *xdf, const char *path);
 eni_status_t eni_xdf_add_stream(eni_xdf_file_t *xdf, const eni_xdf_stream_t *stream);
+/* Append samples to a stream added before. num_samples counts values, all
+ * channels included, and must be a multiple of the stream's channel_count:
+ * samples[] holds one value per channel for the first sample, then for the
+ * second, and so on. No time stamps are written. */
 eni_status_t eni_xdf_write_samples(eni_xdf_file_t *xdf, int stream_id,
                                     const double *samples, int num_samples);
 eni_status_t eni_xdf_write_clock_offset(eni_xdf_file_t *xdf, int stream_id, double offset);
