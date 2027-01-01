@@ -61,7 +61,11 @@ eni_status_t eni_health_monitor_tick(eni_health_monitor_t *hm)
     /* Run due health checks */
     for (int i = 0; i < hm->check_count; i++) {
         eni_health_check_t *c = &hm->checks[i];
-        if ((now - c->last_check_ms) >= c->interval_ms) {
+        /* A check that has never run is due. The clock counts from boot, so
+         * comparing with last_check_ms 0 would hold it back until the uptime
+         * reaches interval_ms. */
+        bool never_run = c->last_check_ms == 0 && c->last_status == ENI_HEALTH_UNKNOWN;
+        if (never_run || (now - c->last_check_ms) >= c->interval_ms) {
             c->last_check_ms = now;
             eni_health_status_t status = c->check_fn(c->ctx);
             c->last_status = status;
