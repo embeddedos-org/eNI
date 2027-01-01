@@ -37,6 +37,8 @@ eni_status_t eni_fw_service_add_provider(eni_fw_service_t *svc,
                                           const eni_provider_ops_t *ops,
                                           const char *name);
 eni_status_t eni_fw_service_start(eni_fw_service_t *svc);
+/* Returns the error of a failing provider when no provider delivered an event
+ * in this tick. Events already queued are still processed. */
 eni_status_t eni_fw_service_tick(eni_fw_service_t *svc);
 eni_status_t eni_fw_service_stop(eni_fw_service_t *svc);
 void         eni_fw_service_shutdown(eni_fw_service_t *svc);

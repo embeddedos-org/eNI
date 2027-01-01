@@ -95,6 +95,7 @@ eni_status_t eni_fw_service_tick(eni_fw_service_t *svc)
     eni_event_t ev;
     int prov_idx = -1;
     eni_status_t st = eni_fw_provider_manager_poll_any(&svc->providers, &ev, &prov_idx);
+    eni_status_t poll_st = (st == ENI_ERR_TIMEOUT) ? ENI_OK : st;
     if (st == ENI_OK) {
         eni_fw_observability_record_event(&svc->observability);
         st = eni_fw_stream_bus_push(&svc->stream_bus, &ev);
@@ -148,7 +149,7 @@ eni_status_t eni_fw_service_tick(eni_fw_service_t *svc)
         }
     }
 
-    return ENI_OK;
+    return poll_st;
 }
 
 eni_status_t eni_fw_service_stop(eni_fw_service_t *svc)

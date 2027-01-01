@@ -8,6 +8,7 @@
 #include "eni_fw/stream_bus.h"
 #include "eni_fw/router.h"
 #include "eni_fw/feedback.h"
+#include "eni_fw/service.h"
 #include <math.h>
 
 static int tests_run = 0, tests_passed = 0, tests_failed = 0;
@@ -36,6 +37,46 @@ static void test_stream_bus_push_pop(void)
     eni_event_t popped;
     eni_fw_stream_bus_pop(&g_bus, &popped);
     if (popped.type != ENI_EVENT_INTENT) { FAIL("wrong type"); return; }
+    PASS();
+}
+
+/* A provider whose poll returns whatever the test asks for. */
+static eni_status_t g_poll_status;
+
+static eni_status_t status_poll(eni_provider_t *prov, eni_event_t *ev)
+{
+    if (g_poll_status != ENI_OK) return g_poll_status;
+    return eni_event_init(ev, ENI_EVENT_CONTROL, prov->name);
+}
+
+static const eni_provider_ops_t status_ops = { .name = "status", .poll = status_poll };
+
+static void test_service_reports_provider_error(void)
+{
+    TEST(service_reports_provider_error);
+    static eni_fw_service_t svc;
+    eni_config_t cfg;
+    eni_config_load_defaults(&cfg, ENI_VARIANT_FRAMEWORK);
+    if (eni_fw_service_init(&svc, &cfg) != ENI_OK ||
+        eni_fw_service_add_provider(&svc, &status_ops, "p") != ENI_OK ||
+        eni_fw_service_start(&svc) != ENI_OK) {
+        FAIL("service did not start"); return;
+    }
+    static const eni_status_t polls[] = { ENI_OK, ENI_ERR_TIMEOUT, ENI_ERR_CONNECT, ENI_OK };
+    static const eni_status_t want[]  = { ENI_OK, ENI_OK,          ENI_ERR_CONNECT, ENI_OK };
+    eni_status_t got = ENI_OK;
+    size_t i;
+    for (i = 0; i < sizeof(polls) / sizeof(polls[0]); i++) {
+        g_poll_status = polls[i];
+        got = eni_fw_service_tick(&svc);
+        if (got != want[i]) break;
+    }
+    eni_fw_service_shutdown(&svc);
+    if (i < sizeof(polls) / sizeof(polls[0])) {
+        printf("poll %s, tick %s ", eni_status_str(polls[i]), eni_status_str(got));
+        FAIL("a provider error should reach the caller of tick");
+        return;
+    }
     PASS();
 }
 
@@ -70,6 +111,7 @@ int main(void)
     printf("=== ENI Framework Tests ===\n\n");
     test_stream_bus_empty();
     test_stream_bus_push_pop();
+    test_service_reports_provider_error();
     test_router_classify();
     test_fw_feedback_init_nan_max();
     printf("\n=== Results: %d/%d passed, %d failed ===\n",
