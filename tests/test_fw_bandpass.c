@@ -162,6 +162,15 @@ static void test_invalid_band_refused(void)
     PASS("invalid_band_refused");
 }
 
+/* With no sample rate every band power is 0, which decodes as "idle". */
+static void test_zero_sample_rate_refused(void)
+{
+    eni_fw_signal_processor_shutdown(&sp);
+    eni_status_t rc = eni_fw_signal_processor_init(&sp, 1, 256, 0, 100.0f);
+    CHECK(rc == ENI_ERR_INVALID, "got %s, want ERR_INVALID", eni_status_str(rc));
+    PASS("zero_sample_rate_refused");
+}
+
 /* ---- The other filter types, the filter chain and per-channel state ----
  *
  * Left out on purpose (open fix PRs change them): the notch's bandwidth
@@ -444,6 +453,7 @@ int main(void)
     printf("=== framework band-pass tests ===\n");
     test_edges_are_minus_3db();
     test_sines_through_process();
+    test_zero_sample_rate_refused();
     test_invalid_band_refused();
     test_lowpass_response();
     test_highpass_response();

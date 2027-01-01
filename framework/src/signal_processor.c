@@ -106,6 +106,9 @@ eni_status_t eni_fw_signal_processor_init(eni_fw_signal_processor_t *sp,
         return ENI_ERR_INVALID;
     if (epoch_size == 0 || epoch_size > ENI_DSP_MAX_FFT_SIZE)
         return ENI_ERR_INVALID;
+    /* Without a rate no frequency is known and every band power is 0. */
+    if (sample_rate == 0)
+        return ENI_ERR_INVALID;
 
     memset(sp, 0, sizeof(*sp));
     sp->num_channels       = num_channels;
