@@ -167,6 +167,32 @@ static void test_thread_detach(void)
     PASS();
 }
 
+/* ── Test: the eni_thread_t may be reused right after a detach ── */
+static volatile int g_detach_arg_ok = 0;
+
+static void *detach_slow_func(void *arg)
+{
+    eni_platform_sleep_ms(50);
+    if (arg == &g_join_target) g_detach_arg_ok = 1;
+    return &g_join_target;
+}
+
+static void test_thread_detach_storage_reuse(void)
+{
+    TEST(thread_detach_storage_reuse);
+    eni_thread_t thr, pattern;
+    memset(&pattern, 0x55, sizeof(pattern));
+    if (eni_thread_create(&thr, detach_slow_func, &g_join_target) != ENI_OK) {
+        FAIL("create failed"); return;
+    }
+    if (eni_thread_detach(&thr) != ENI_OK) { FAIL("detach failed"); return; }
+    memset(&thr, 0x55, sizeof(thr));
+    eni_platform_sleep_ms(200);
+    if (!g_detach_arg_ok) { FAIL("thread didn't run with its argument"); return; }
+    if (memcmp(&thr, &pattern, sizeof(thr)) != 0) { FAIL("thread wrote to the reused memory"); return; }
+    PASS();
+}
+
 /* ── Test: mutex trylock ── */
 static void test_mutex_trylock(void)
 {
@@ -229,6 +255,7 @@ int main(void)
     test_condvar_broadcast();
     test_condvar_timedwait_timeout();
     test_thread_detach();
+    test_thread_detach_storage_reuse();
     test_mutex_trylock();
     test_platform_info();
     test_monotonic_clock();

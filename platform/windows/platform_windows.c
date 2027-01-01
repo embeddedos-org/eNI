@@ -7,6 +7,7 @@
 #ifdef _WIN32
 
 #include <windows.h>
+#include <stdlib.h>
 
 eni_status_t eni_platform_init(void)
 {
@@ -128,21 +129,46 @@ void eni_condvar_destroy(eni_condvar_t *cv)
 
 /* ── Thread ────────────────────────────────────────────────────────── */
 
+/* Shared by the running thread and the eni_thread_t, and freed by whichever
+ * lets go last. The thread must not use the eni_thread_t itself: after a
+ * detach the caller may reuse that memory. */
+struct eni_win_thread_state_s {
+    eni_thread_func_t func;
+    void             *arg;
+    void             *retval;
+    volatile LONG     refs;
+};
+
+static void win_thread_release(struct eni_win_thread_state_s *state)
+{
+    if (InterlockedDecrement(&state->refs) == 0) free(state);
+}
+
 static DWORD WINAPI win_thread_wrapper(LPVOID param)
 {
-    eni_thread_t *thr = (eni_thread_t *)param;
-    thr->retval = thr->func(thr->arg);
+    struct eni_win_thread_state_s *state = (struct eni_win_thread_state_s *)param;
+    state->retval = state->func(state->arg);
+    win_thread_release(state);
     return 0;
 }
 
 eni_status_t eni_thread_create(eni_thread_t *thr, eni_thread_func_t func, void *arg)
 {
     if (!thr || !func) return ENI_ERR_INVALID;
-    thr->func = func;
-    thr->arg  = arg;
-    thr->retval = NULL;
-    thr->handle = CreateThread(NULL, 0, win_thread_wrapper, thr, 0, NULL);
-    return thr->handle ? ENI_OK : ENI_ERR_RUNTIME;
+    thr->handle = NULL;
+    thr->state = (struct eni_win_thread_state_s *)malloc(sizeof(*thr->state));
+    if (!thr->state) return ENI_ERR_NOMEM;
+    thr->state->func   = func;
+    thr->state->arg    = arg;
+    thr->state->retval = NULL;
+    thr->state->refs   = 2;
+    thr->handle = CreateThread(NULL, 0, win_thread_wrapper, thr->state, 0, NULL);
+    if (!thr->handle) {
+        free(thr->state);
+        thr->state = NULL;
+        return ENI_ERR_RUNTIME;
+    }
+    return ENI_OK;
 }
 
 eni_status_t eni_thread_join(eni_thread_t *thr, void **retval)
@@ -152,7 +178,9 @@ eni_status_t eni_thread_join(eni_thread_t *thr, void **retval)
     if (rc != WAIT_OBJECT_0) return ENI_ERR_RUNTIME;
     CloseHandle(thr->handle);
     thr->handle = NULL;
-    if (retval) *retval = thr->retval;
+    if (retval) *retval = thr->state->retval;
+    win_thread_release(thr->state);
+    thr->state = NULL;
     return ENI_OK;
 }
 
@@ -161,6 +189,8 @@ eni_status_t eni_thread_detach(eni_thread_t *thr)
     if (!thr || !thr->handle) return ENI_ERR_INVALID;
     CloseHandle(thr->handle);
     thr->handle = NULL;
+    win_thread_release(thr->state);
+    thr->state = NULL;
     return ENI_OK;
 }
 
