@@ -28,7 +28,7 @@ static void *playback_thread_func(void *arg)
         eni_mutex_unlock(&p->lock);
 
         if (rec >= total) {
-            if (p->loop) {
+            if (p->loop && total > 0) { /* nothing to repeat in an empty file */
                 eni_mutex_lock(&p->lock);
                 p->current_record = 0;
                 eni_mutex_unlock(&p->lock);

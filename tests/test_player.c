@@ -107,11 +107,49 @@ static void test_play_to_end(void)
     PASS();
 }
 
+/* Looping over a file without records must end, not spin on one CPU core. */
+static void test_loop_over_empty_file_ends(void)
+{
+    TEST(player_loop_over_empty_file_ends);
+    const char *path = "eni_test_player_empty.edf";
+    eni_data_header_t hdr;
+    eni_data_header_init(&hdr);
+    hdr.num_channels = 1;
+    hdr.record_duration = 0.01;
+    snprintf(hdr.channels[0].label, ENI_DATA_MAX_LABEL, "Ch0");
+    hdr.channels[0].physical_min = -100.0;
+    hdr.channels[0].physical_max = 100.0;
+    hdr.channels[0].digital_min = -32768;
+    hdr.channels[0].digital_max = 32767;
+    hdr.channels[0].samples_per_record = 1;
+    static eni_edf_file_t edf;
+    if (eni_edf_create(&edf, path, &hdr) != ENI_OK) { FAIL("create failed"); return; }
+    eni_edf_finalize(&edf); /* no records */
+
+    eni_player_t player;
+    if (eni_player_open(&player, path) != ENI_OK) { FAIL("open failed"); remove(path); return; }
+    eni_player_set_loop(&player, true);
+    eni_player_play(&player);
+    bool ended = false;
+    for (int i = 0; i < 100 && !ended; i++) {
+        eni_platform_sleep_ms(10);
+        eni_mutex_lock(&player.lock);
+        ended = player.state == ENI_PLAYER_STOPPED;
+        eni_mutex_unlock(&player.lock);
+    }
+    eni_player_stop(&player);
+    eni_player_close(&player);
+    remove(path);
+    if (!ended) { FAIL("still playing after 1 s"); return; }
+    PASS();
+}
+
 int main(void)
 {
     printf("=== Player Tests ===\n");
     test_play_to_end();
     test_play_after_pause_before_play();
+    test_loop_over_empty_file_ends();
     printf("\n%d/%d tests passed\n", tests_passed, tests_run);
     return tests_failed > 0 ? 1 : 0;
 }
