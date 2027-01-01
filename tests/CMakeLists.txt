@@ -423,6 +423,21 @@ if(ENI_BUILD_DECODER)
     set_tests_properties(eni_decoder_extended_tests PROPERTIES LABELS "unit")
 endif()
 
+# test_ol_replay_errors: online-learning replay errors (common/nn). No library
+# builds common/nn/src, so compile the source into the test.
+if(ENI_BUILD_NN)
+    add_executable(eni_test_ol_replay_errors
+        test_ol_replay_errors.c
+        ${CMAKE_CURRENT_SOURCE_DIR}/../common/nn/src/online_learning.c)
+    target_include_directories(eni_test_ol_replay_errors PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/../common/nn/include)
+    if(UNIX AND NOT APPLE)
+        target_link_libraries(eni_test_ol_replay_errors PRIVATE m)
+    endif()
+    add_test(NAME eni_ol_replay_errors_tests COMMAND eni_test_ol_replay_errors)
+    set_tests_properties(eni_ol_replay_errors_tests PROPERTIES LABELS "unit")
+endif()
+
 # Provider lifecycle tests
 add_executable(eni_test_provider_lifecycle test_provider_lifecycle.c)
 target_link_libraries(eni_test_provider_lifecycle PRIVATE eni_common eni_test_mocks)
