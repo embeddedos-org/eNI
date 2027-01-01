@@ -7,6 +7,10 @@
 
 #include "eni/common.h"
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 typedef enum {
     ENI_ROUTE_CRITICAL,
     ENI_ROUTE_NORMAL,
@@ -35,5 +39,9 @@ eni_status_t         eni_fw_router_add_rule(eni_fw_router_t *router,
                                              bool local_only);
 eni_route_priority_t eni_fw_router_classify(const eni_fw_router_t *router,
                                              const eni_event_t *ev);
+
+#ifdef __cplusplus
+}
+#endif
 
 #endif /* ENI_FW_ROUTER_H */

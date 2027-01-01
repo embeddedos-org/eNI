@@ -7,6 +7,10 @@
 
 #include "eni/common.h"
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 #define ENI_FW_CONNECTOR_NAME_MAX 64
 #define ENI_FW_MAX_CONNECTORS     16
 
@@ -39,5 +43,9 @@ eni_status_t eni_fw_connector_manager_add(eni_fw_connector_manager_t *mgr,
 eni_status_t eni_fw_connector_broadcast(eni_fw_connector_manager_t *mgr,
                                           const eni_event_t *ev);
 void         eni_fw_connector_manager_shutdown(eni_fw_connector_manager_t *mgr);
+
+#ifdef __cplusplus
+}
+#endif
 
 #endif /* ENI_FW_CONNECTORS_H */

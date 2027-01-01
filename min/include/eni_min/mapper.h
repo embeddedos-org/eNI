@@ -7,6 +7,10 @@
 
 #include "eni/common.h"
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 #define ENI_MAPPER_MAX_ENTRIES 64
 
 typedef struct {
@@ -26,5 +30,9 @@ eni_status_t eni_min_mapper_resolve(const eni_min_mapper_t *mapper,
                                      const eni_event_t *ev,
                                      eni_tool_call_t *call);
 void         eni_min_mapper_dump(const eni_min_mapper_t *mapper);
+
+#ifdef __cplusplus
+}
+#endif
 
 #endif /* ENI_MIN_MAPPER_H */

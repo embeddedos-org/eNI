@@ -6,6 +6,10 @@
 #include "eni/dsp.h"
 #include "eni/event.h"
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 typedef struct {
     eni_dsp_fft_ctx_t  fft_ctx;
     eni_dsp_epoch_t    epoch;
@@ -20,5 +24,9 @@ eni_status_t eni_min_signal_processor_init(eni_min_signal_processor_t *sp,
 eni_status_t eni_min_signal_processor_process(eni_min_signal_processor_t *sp,
                                               const eni_event_t *raw_ev,
                                               eni_event_t *features_ev);
+
+#ifdef __cplusplus
+}
+#endif
 
 #endif

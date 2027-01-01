@@ -7,6 +7,10 @@
 
 #include "eni/common.h"
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 typedef struct {
     uint64_t events_ingested;
     uint64_t events_routed;
@@ -46,5 +50,9 @@ void         eni_fw_observability_audit(eni_fw_observability_t *obs,
                                          eni_status_t result);
 void         eni_fw_observability_dump_metrics(const eni_fw_observability_t *obs);
 void         eni_fw_observability_dump_audit(const eni_fw_observability_t *obs, int last_n);
+
+#ifdef __cplusplus
+}
+#endif
 
 #endif /* ENI_FW_OBSERVABILITY_H */

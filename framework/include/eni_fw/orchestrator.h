@@ -8,6 +8,10 @@
 #include "eni/common.h"
 #include "eni_fw/router.h"
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 typedef struct {
     eni_tool_registry_t   registry;
     eni_policy_engine_t  *policy;
@@ -26,5 +30,9 @@ eni_status_t eni_fw_orchestrator_dispatch(eni_fw_orchestrator_t *orch,
                                            const eni_tool_call_t *call,
                                            eni_tool_result_t *result);
 void         eni_fw_orchestrator_stats(const eni_fw_orchestrator_t *orch);
+
+#ifdef __cplusplus
+}
+#endif
 
 #endif /* ENI_FW_ORCHESTRATOR_H */

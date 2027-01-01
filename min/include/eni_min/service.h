@@ -21,6 +21,10 @@
 #include "eni_min/feedback.h"
 #endif
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 typedef enum {
     ENI_MIN_STATE_INIT,
     ENI_MIN_STATE_RUNNING,
@@ -61,5 +65,9 @@ eni_status_t eni_min_service_stop(eni_min_service_t *svc);
 eni_status_t eni_min_service_tick(eni_min_service_t *svc);
 void         eni_min_service_stats(const eni_min_service_t *svc);
 void         eni_min_service_shutdown(eni_min_service_t *svc);
+
+#ifdef __cplusplus
+}
+#endif
 
 #endif /* ENI_MIN_SERVICE_H */

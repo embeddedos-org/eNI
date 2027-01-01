@@ -7,6 +7,10 @@
 
 #include "eni/common.h"
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 typedef struct {
     eni_tool_registry_t  registry;
     eni_policy_engine_t *policy;
@@ -19,5 +23,9 @@ eni_status_t eni_min_tool_bridge_register(eni_min_tool_bridge_t *bridge,
 eni_status_t eni_min_tool_bridge_exec(eni_min_tool_bridge_t *bridge,
                                         const eni_tool_call_t *call,
                                         eni_tool_result_t *result);
+
+#ifdef __cplusplus
+}
+#endif
 
 #endif /* ENI_MIN_TOOL_BRIDGE_H */
