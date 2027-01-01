@@ -85,8 +85,13 @@ static void test_overflow_frees_children(void)
     static char buf[8192];
     size_t n = 0;
     buf[n++] = '{';
-    for (int i = 0; i <= ENI_JSON_MAX_CHILDREN; i++)
-        n += (size_t)snprintf(buf + n, sizeof(buf) - n, "%s\"k%d\":[%d]", i ? "," : "", i, i);
+    for (int i = 0; i <= ENI_JSON_MAX_CHILDREN; i++) {
+        /* Keep one byte spare for the closing brace. */
+        size_t room = sizeof(buf) - n - 1;
+        int w = snprintf(buf + n, room, "%s\"k%d\":[%d]", i ? "," : "", i, i);
+        if (w < 0 || (size_t)w >= room) { FAIL("fixture buffer too small"); return; }
+        n += (size_t)w;
+    }
     buf[n++] = '}';
     buf[n] = '\0';
 
