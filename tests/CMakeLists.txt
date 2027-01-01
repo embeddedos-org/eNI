@@ -761,6 +761,20 @@ if(ENI_BUILD_EIPC_STREAM)
     set_tests_properties(eni_eipc_stream_tests PROPERTIES LABELS "integration")
 endif()
 
+# test_fusion_coherence: cross-coherence of flat and small signals
+# (common/dsp). No library builds common/dsp/src, so compile the source into
+# the test.
+add_executable(eni_test_fusion_coherence
+    test_fusion_coherence.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/../common/dsp/src/feature_fusion.c)
+target_include_directories(eni_test_fusion_coherence PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/../common/dsp/include)
+if(UNIX AND NOT APPLE)
+    target_link_libraries(eni_test_fusion_coherence PRIVATE m)
+endif()
+add_test(NAME eni_fusion_coherence_tests COMMAND eni_test_fusion_coherence)
+set_tests_properties(eni_fusion_coherence_tests PROPERTIES LABELS "unit")
+
 # test_artifact_removal: sliding-window artifact engine (common/dsp). No
 # library builds common/dsp/src, so compile the source into the test.
 add_executable(eni_test_artifact_removal
