@@ -40,6 +40,7 @@ typedef struct {
 
 eni_status_t eni_player_open(eni_player_t *player, const char *path);
 eni_status_t eni_player_set_callback(eni_player_t *player, eni_player_callback_t cb, void *user_data);
+/* Start, or resume after pause(). After the last record, start over at record 0. */
 eni_status_t eni_player_play(eni_player_t *player);
 eni_status_t eni_player_pause(eni_player_t *player);
 eni_status_t eni_player_stop(eni_player_t *player);
