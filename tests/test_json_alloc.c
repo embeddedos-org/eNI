@@ -8,6 +8,7 @@
 // eni_profile_load() and eni_config_load_file() come from eni_common and call
 // the eni_json_* defined here, so their parse-error paths are counted too.
 
+#include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -35,8 +36,10 @@ static void counting_free(void *p)
 #undef calloc
 #undef free
 
-#include "eni/profile.h"
 #include "eni/config.h"
+#ifdef ENI_HAS_SESSION
+#include "eni/profile.h"
+#endif
 
 static int tests_run = 0, tests_passed = 0, tests_failed = 0;
 #define TEST(name) do { tests_run++; printf("  TEST %-44s ", #name); } while(0)
@@ -127,6 +130,23 @@ static int write_file(const char *path, const char *text)
     return 1;
 }
 
+/* Without an input string root must be reset as well: callers may hand in an
+ * uninitialised value and free it after the error. */
+static void test_null_input_resets_root(void)
+{
+    TEST(json_null_input_resets_root);
+    eni_json_value_t root;
+    memset(&root, 0xA5, sizeof(root));
+    g_live = 0;
+    if (eni_json_parse(NULL, &root) != ENI_ERR_INVALID) { FAIL("expected ENI_ERR_INVALID"); return; }
+    if (root.type != ENI_JSON_NULL) { FAIL("root was left as it was"); return; }
+    eni_json_free(&root);
+    if (g_live != 0) { FAIL("eni_json_free changed the count"); return; }
+    if (eni_json_parse("{}", NULL) != ENI_ERR_INVALID) { FAIL("NULL root accepted"); return; }
+    PASS();
+}
+
+#ifdef ENI_HAS_SESSION /* profile.c is only built with ENI_BUILD_SESSION */
 /* eni_profile_load() returned the parse error without freeing the tree. */
 static void test_profile_load_parse_error_no_leak(void)
 {
@@ -143,6 +163,8 @@ static void test_profile_load_parse_error_no_leak(void)
     if (g_live != 0) { FAIL("profile load leaked the partial tree"); return; }
     PASS();
 }
+
+#endif
 
 static void test_config_load_parse_error_no_leak(void)
 {
@@ -165,7 +187,10 @@ int main(void)
     test_success_balanced();
     test_parse_error_frees_partial_tree();
     test_overflow_frees_children();
+    test_null_input_resets_root();
+#ifdef ENI_HAS_SESSION
     test_profile_load_parse_error_no_leak();
+#endif
     test_config_load_parse_error_no_leak();
     printf("\n%d/%d tests passed\n", tests_passed, tests_run);
     return tests_failed > 0 ? 1 : 0;

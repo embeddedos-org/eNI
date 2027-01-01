@@ -50,8 +50,9 @@ typedef struct {
 } eni_json_parser_t;
 
 /* Parse a JSON string into a value tree. On ENI_OK the caller must call
- * eni_json_free() when done. On error nothing is left allocated and root is
- * reset to an empty value; calling eni_json_free() on it is a harmless no-op. */
+ * eni_json_free() when done. On any error, a NULL json_str included, nothing
+ * is left allocated and root (unless it is NULL) is an empty value; calling
+ * eni_json_free() on it is a harmless no-op. */
 eni_status_t eni_json_parse(const char *json_str, eni_json_value_t *root);
 
 /* Free allocated children (recursive) */

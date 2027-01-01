@@ -330,7 +330,9 @@ static eni_status_t parse_value(eni_json_parser_t *p, eni_json_value_t *val)
 
 eni_status_t eni_json_parse(const char *json_str, eni_json_value_t *root)
 {
-    if (!json_str || !root) return ENI_ERR_INVALID;
+    if (!root) return ENI_ERR_INVALID;
+    memset(root, 0, sizeof(*root));
+    if (!json_str) return ENI_ERR_INVALID;
 
     eni_json_parser_t parser = {
         .src   = json_str,
@@ -339,7 +341,6 @@ eni_status_t eni_json_parse(const char *json_str, eni_json_value_t *root)
         .depth = 0,
     };
     memset(parser.error, 0, sizeof(parser.error));
-    memset(root, 0, sizeof(*root));
 
     eni_status_t rc = parse_value(&parser, root);
     if (rc != ENI_OK) {
