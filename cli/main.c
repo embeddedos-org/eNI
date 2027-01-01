@@ -255,8 +255,8 @@ static void print_usage(void)
     printf("  run-fw        Run ENI-Framework with simulator provider (default %d ticks)\n",
            CLI_DEFAULT_TICKS);
     printf("  info          Show platform information\n");
-    printf("  version       Show version\n");
-    printf("  help          Show this help\n");
+    printf("  version       Show version (also --version)\n");
+    printf("  help          Show this help (also --help, -h)\n");
     printf("\nOptions:\n");
     printf("  --eeg              run-min only: simulated EEG -> DSP -> decoder -> intents\n");
     printf("  --decoder=TYPE     run-min --eeg only: energy, nn (default: energy)\n");
@@ -569,13 +569,19 @@ int main(int argc, char *argv[])
 
     const char *cmd = argv[1];
 
-    if (strcmp(cmd, "version") == 0) {
-        printf("ENI v%s\n", ENI_VERSION_STRING);
+    /* --help anywhere, so that "eni run-min --help" explains the options.
+     * It comes before every command, "version" included. */
+    int want_help = strcmp(cmd, "help") == 0;
+    for (int i = 1; i < argc; i++) {
+        if (strcmp(argv[i], "--help") == 0 || strcmp(argv[i], "-h") == 0) want_help = 1;
+    }
+    if (want_help) {
+        print_usage();
         return 0;
     }
 
-    if (strcmp(cmd, "help") == 0) {
-        print_usage();
+    if (strcmp(cmd, "version") == 0 || strcmp(cmd, "--version") == 0) {
+        printf("ENI v%s\n", ENI_VERSION_STRING);
         return 0;
     }
 

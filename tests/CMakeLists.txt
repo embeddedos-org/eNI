@@ -697,6 +697,22 @@ if(ENI_BUILD_CLI)
         ARGS "run-min 5" EXPECT_EXIT zero
         REQUIRE "processed=1 filtered=1 executed=0")
 
+    eni_add_cli_test(eni_cli_help_flag
+        ARGS "--help" EXPECT_EXIT zero
+        REQUIRE "Usage: eni <command>" FORBID "Unknown command")
+    eni_add_cli_test(eni_cli_help_flag_short
+        ARGS "-h" EXPECT_EXIT zero
+        REQUIRE "Usage: eni <command>" FORBID "Unknown command")
+    eni_add_cli_test(eni_cli_help_flag_after_command
+        ARGS "run-min --help" EXPECT_EXIT zero
+        REQUIRE "Usage: eni <command>" FORBID "unknown option|${ENI_CLI_NO_RUN}")
+    eni_add_cli_test(eni_cli_help_flag_after_version
+        ARGS "version --help" EXPECT_EXIT zero
+        REQUIRE "Usage: eni <command>")
+    eni_add_cli_test(eni_cli_version_flag
+        ARGS "--version" EXPECT_EXIT zero
+        REQUIRE "ENI v[0-9]" FORBID "Unknown command")
+
     eni_add_cli_test(eni_cli_rejects_unknown_option
         ARGS "run-min --bogus" EXPECT_EXIT nonzero
         REQUIRE "unknown option: --bogus" FORBID "${ENI_CLI_NO_RUN}")
