@@ -114,6 +114,37 @@ static void test_profile_save_load(void)
     PASS();
 }
 
+/* The gain is 1/std and the offset -mean, in the unit of the signal. Data in
+ * raw ADC counts has tiny gains and data in volts has tiny offsets: both must
+ * survive a save and a load. */
+static void test_profile_save_keeps_small_calibration(void)
+{
+    TEST(profile_save_keeps_small_calibration);
+    const char *path = "eni_test_profile_small_cal.json";
+    const float gain[2] = {3.3e-7f, 12345.678f}, offset[2] = {-1.2345e-6f, -8388607.0f};
+
+    eni_profile_t profile, loaded;
+    assert(eni_profile_init(&profile, "user-44") == ENI_OK);
+    for (int ch = 0; ch < 2; ch++)
+        assert(eni_profile_set_channel_cal(&profile, ch, gain[ch], offset[ch], 5.0f) == ENI_OK);
+    assert(eni_profile_save(&profile, path) == ENI_OK);
+    assert(eni_profile_load(&loaded, path) == ENI_OK);
+    remove(path);
+
+    for (int ch = 0; ch < 2; ch++) {
+        if (memcmp(&loaded.channel_gains[ch], &gain[ch], sizeof(float)) != 0 ||
+            memcmp(&loaded.channel_offsets[ch], &offset[ch], sizeof(float)) != 0) {
+            char msg[160];
+            snprintf(msg, sizeof(msg), "ch%d saved gain=%g offset=%g, loaded gain=%g offset=%g", ch,
+                     (double)gain[ch], (double)offset[ch],
+                     (double)loaded.channel_gains[ch], (double)loaded.channel_offsets[ch]);
+            FAIL(msg);
+            return;
+        }
+    }
+    PASS();
+}
+
 /* The per-channel calibration written by eni_profile_save() must come back
  * from eni_profile_load(); otherwise a reloaded profile has gain 0 on every
  * channel. */
@@ -252,6 +283,7 @@ int main(void)
     test_session_lifecycle();
     test_session_meta_long_key();
     test_profile_save_load();
+    test_profile_save_keeps_small_calibration();
     test_profile_load_keeps_channel_calibration();
     test_calibration_pipeline();
     test_calibration_baseline_with_offset();
