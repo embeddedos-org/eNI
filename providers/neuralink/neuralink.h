@@ -75,7 +75,9 @@ void eni_neuralink_deinit(void);
 int  eni_neuralink_connect(const char *device_addr);
 int  eni_neuralink_disconnect(void);
 
-/* Data acquisition */
+/* Data acquisition. The stream runs from eni_neuralink_connect() on. After
+ * stop_stream(), read_packet() and calibrate() return -1 until start_stream()
+ * or a new connection. */
 int  eni_neuralink_start_stream(void);
 int  eni_neuralink_stop_stream(void);
 int  eni_neuralink_read_packet(eni_nl_packet_t *pkt);

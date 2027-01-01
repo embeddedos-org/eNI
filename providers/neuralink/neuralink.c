@@ -16,6 +16,7 @@ static struct {
     uint64_t        packet_idx;
     float           calibration_baseline[ENI_NEURALINK_PACKET_SIZE];
     int             calibrated;
+    int             stream_stopped; /* stop_stream() called, start_stream() not yet */
 } g_nl;
 
 int eni_neuralink_init(const eni_nl_config_t *cfg) {
@@ -51,6 +52,7 @@ int eni_neuralink_connect(const char *device_addr) {
     else strncpy(g_nl.status.device_id, "neuralink-sim-0", 63);
     g_nl.state = ENI_NL_STATE_STREAMING;
     g_nl.status.state = ENI_NL_STATE_STREAMING;
+    g_nl.stream_stopped = 0;
     return 0;
 }
 
@@ -64,11 +66,13 @@ int eni_neuralink_disconnect(void) {
 
 int eni_neuralink_start_stream(void) {
     if (!g_nl.initialized || g_nl.state != ENI_NL_STATE_STREAMING) return -1;
+    g_nl.stream_stopped = 0;
     return 0;
 }
 
 int eni_neuralink_stop_stream(void) {
     if (!g_nl.initialized) return -1;
+    g_nl.stream_stopped = 1;
     return 0;
 }
 
@@ -84,6 +88,7 @@ static float bandpass_filter(float sample, float low, float high, float fs) {
 
 int eni_neuralink_read_packet(eni_nl_packet_t *pkt) {
     if (!g_nl.initialized || !pkt || g_nl.state != ENI_NL_STATE_STREAMING) return -1;
+    if (g_nl.stream_stopped) return -1;
     memset(pkt, 0, sizeof(*pkt));
     pkt->channel_count = g_nl.cfg.channels;
     if (pkt->channel_count > ENI_NEURALINK_PACKET_SIZE)
@@ -125,6 +130,7 @@ int eni_neuralink_read_packet(eni_nl_packet_t *pkt) {
 
 int eni_neuralink_calibrate(uint32_t duration_ms) {
     if (!g_nl.initialized || g_nl.state != ENI_NL_STATE_STREAMING) return -1;
+    if (g_nl.stream_stopped) return -1;
     g_nl.state = ENI_NL_STATE_CALIBRATING;
     uint32_t samples = (g_nl.cfg.sample_rate * duration_ms) / 1000;
     if (samples == 0) samples = 100;
