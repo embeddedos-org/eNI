@@ -125,10 +125,12 @@ eni_status_t eni_min_service_tick(eni_min_service_t *svc)
 #ifdef ENI_EIPC_ENABLED
     if (svc->eipc_bridge) {
         eni_eipc_bridge_t *bridge = (eni_eipc_bridge_t *)svc->eipc_bridge;
-        eni_eipc_bridge_send_intent(bridge,
+        eni_status_t send_st = eni_eipc_bridge_send_intent(bridge,
             norm_ev.payload.intent.name,
             norm_ev.payload.intent.confidence);
         if (bridge->mode == ENI_EIPC_MODE_FORWARD) {
+            /* Nothing runs here in this mode: an intent that was not sent is lost. */
+            if (send_st != ENI_OK) return send_st;
             svc->events_executed++;
             return ENI_OK;
         }
