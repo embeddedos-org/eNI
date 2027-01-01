@@ -303,12 +303,30 @@ void eni_edf_close(eni_edf_file_t *edf)
     if (edf->fp) { fclose(edf->fp); edf->fp = NULL; }
 }
 
+/* Can this channel's samples be stored? An empty physical or digital range
+ * (what eni_data_header_init() leaves) has no scale factor: every sample would
+ * be written as the same number, or read back as NaN. */
+static bool edf_channel_is_valid(const eni_channel_info_t *ch)
+{
+    return ch->physical_min != ch->physical_max &&
+           ch->digital_min < ch->digital_max &&
+           ch->digital_min >= -32768 && ch->digital_max <= 32767 && /* 16-bit */
+           ch->samples_per_record > 0;
+}
+
 eni_status_t eni_edf_create(eni_edf_file_t *edf, const char *path,
                              const eni_data_header_t *header)
 {
     if (!edf || !path || !header) return ENI_ERR_INVALID;
     if (header->num_channels <= 0 || header->num_channels > ENI_DATA_MAX_CHANNELS)
         return ENI_ERR_INVALID;
+
+    for (int i = 0; i < header->num_channels; i++) {
+        if (!edf_channel_is_valid(&header->channels[i])) {
+            ENI_LOG_ERROR("edf", "create: channel %d has no usable range or samples_per_record", i);
+            return ENI_ERR_INVALID;
+        }
+    }
 
     memset(edf, 0, sizeof(*edf));
     edf->header = *header;

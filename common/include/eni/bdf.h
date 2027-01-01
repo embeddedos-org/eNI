@@ -27,6 +27,9 @@ eni_status_t eni_bdf_read_record(eni_bdf_file_t *bdf, int64_t record_idx,
                                   double *samples, int max_samples);
 void         eni_bdf_close(eni_bdf_file_t *bdf);
 
+/* Returns ENI_ERR_INVALID, and creates no file, unless every channel has
+ * physical_min != physical_max, digital_min < digital_max within 24 bits, and
+ * samples_per_record > 0. eni_data_header_init() sets none of them. */
 eni_status_t eni_bdf_create(eni_bdf_file_t *bdf, const char *path,
                              const eni_data_header_t *header);
 /* Append exactly one data record.

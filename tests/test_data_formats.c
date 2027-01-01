@@ -775,6 +775,8 @@ static void short_record_header(eni_data_header_t *hdr)
         snprintf(hdr->channels[i].label, ENI_DATA_MAX_LABEL, "Ch%d", i);
         hdr->channels[i].physical_min = -100.0;
         hdr->channels[i].physical_max = 100.0;
+        hdr->channels[i].digital_min = -32768;
+        hdr->channels[i].digital_max = 32767;
         hdr->channels[i].samples_per_record = 2;
         hdr->channels[i].sample_rate = 2.0;
     }
@@ -909,6 +911,59 @@ static void test_edf_bdf_write_long_record_refused(void)
     else PASS();
 }
 
+/* A channel with an empty range or no samples cannot hold data: create must
+ * refuse it instead of writing a file that reads back as zeros or NaN. */
+static void test_edf_bdf_create_refuses_unusable_channel(void)
+{
+    TEST(edf_bdf_create_refuses_unusable_channel);
+    const char *path = "eni_test_unusable_channel.tmp";
+    static const struct {
+        const char *what;
+        double pmin, pmax;
+        int32_t dmin, dmax;
+        int spr;
+    } bad[] = {
+        { "empty physical range", 0.0, 0.0, -32768, 32767, 4 },
+        { "empty digital range", -100.0, 100.0, 0, 0, 4 },
+        { "no samples per record", -100.0, 100.0, -32768, 32767, 0 },
+        { "digital range too wide", -100.0, 100.0, -8388609, 8388607, 4 },
+    };
+    eni_data_header_t hdr;
+    static eni_edf_file_t edf;
+    eni_bdf_file_t bdf;
+    char msg[160] = "";
+
+    for (size_t i = 0; i < sizeof(bad) / sizeof(bad[0]) && !msg[0]; i++) {
+        fill_full_width_header(&hdr);
+        hdr.channels[0].physical_min = bad[i].pmin;
+        hdr.channels[0].physical_max = bad[i].pmax;
+        hdr.channels[0].digital_min = bad[i].dmin;
+        hdr.channels[0].digital_max = bad[i].dmax;
+        hdr.channels[0].samples_per_record = bad[i].spr;
+        eni_status_t erc = eni_edf_create(&edf, path, &hdr);
+        if (erc == ENI_OK) eni_edf_close(&edf);
+        eni_status_t brc = eni_bdf_create(&bdf, path, &hdr);
+        if (brc == ENI_OK) eni_bdf_close(&bdf);
+        FILE *fp = fopen(path, "rb");
+        if (fp) { fclose(fp); remove(path); }
+        if (erc != ENI_ERR_INVALID || brc != ENI_ERR_INVALID || fp)
+            snprintf(msg, sizeof(msg), "%s: EDF create returned %d, BDF %d, file %s",
+                     bad[i].what, (int)erc, (int)brc, fp ? "created" : "not created");
+    }
+    /* A reversed physical range is legal: it marks a negative gain. */
+    fill_full_width_header(&hdr);
+    hdr.channels[0].physical_min = 100.0;
+    hdr.channels[0].physical_max = -100.0;
+    if (!msg[0] && eni_edf_create(&edf, path, &hdr) != ENI_OK)
+        snprintf(msg, sizeof(msg), "reversed physical range refused");
+    else if (!msg[0])
+        eni_edf_close(&edf);
+    remove(path);
+
+    if (msg[0]) FAIL(msg);
+    else PASS();
+}
+
 /* record_samples is stored once instead of being recomputed per write, so it
  * must be right on both the create and the open path, and must agree with
  * record_size. */
@@ -996,6 +1051,7 @@ int main(void)
     test_recorder_stop_with_partial_record();
     test_edf_bdf_write_short_record_refused();
     test_edf_bdf_write_long_record_refused();
+    test_edf_bdf_create_refuses_unusable_channel();
     test_edf_bdf_record_samples_stored();
     printf("\n%d/%d tests passed\n", tests_passed, tests_run);
     return tests_failed > 0 ? 1 : 0;
