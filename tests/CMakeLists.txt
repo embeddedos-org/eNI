@@ -325,6 +325,17 @@ if(ENI_PROVIDER_STIMULATOR_SIM AND ENI_BUILD_STIMULATOR)
     set_tests_properties(eni_stimulator_tests PROPERTIES LABELS "unit")
 endif()
 
+# test_sim_bci_schedule: when a simulated BCI event is active
+if(TARGET eni_sim)
+    add_executable(eni_test_sim_bci_schedule test_sim_bci_schedule.c)
+    target_link_libraries(eni_test_sim_bci_schedule PRIVATE eni_sim)
+    if(UNIX AND NOT APPLE)
+        target_link_libraries(eni_test_sim_bci_schedule PRIVATE m)
+    endif()
+    add_test(NAME eni_sim_bci_schedule_tests COMMAND eni_test_sim_bci_schedule)
+    set_tests_properties(eni_sim_bci_schedule_tests PROPERTIES LABELS "unit")
+endif()
+
 # test_feedback_loop: multi-modal feedback loop. No library builds
 # common/feedback/src, so the source is compiled into the test.
 add_executable(eni_test_feedback_loop
