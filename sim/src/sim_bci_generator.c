@@ -68,6 +68,9 @@ static float compute_modulation(const eni_sim_bci_gen_t *gen,
              */
             bool suppress = false;
             switch (ev->intent) {
+            case ENI_SIM_BCI_IDLE:
+            case ENI_SIM_BCI_REST:
+                return 1.0f; /* no motor imagery: baseline amplitude */
             case ENI_SIM_BCI_LEFT_HAND:
                 suppress = (channel % 2 == 0);
                 break;

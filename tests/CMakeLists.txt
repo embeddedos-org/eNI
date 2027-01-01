@@ -224,6 +224,17 @@ endif()
 add_test(NAME eni_platform_extended_tests COMMAND eni_test_platform_extended)
 set_tests_properties(eni_platform_extended_tests PROPERTIES LABELS "unit")
 
+# test_sim_bci_idle: simulated idle and rest events
+if(TARGET eni_sim)
+    add_executable(eni_test_sim_bci_idle test_sim_bci_idle.c)
+    target_link_libraries(eni_test_sim_bci_idle PRIVATE eni_sim)
+    if(UNIX AND NOT APPLE)
+        target_link_libraries(eni_test_sim_bci_idle PRIVATE m)
+    endif()
+    add_test(NAME eni_sim_bci_idle_tests COMMAND eni_test_sim_bci_idle)
+    set_tests_properties(eni_sim_bci_idle_tests PROPERTIES LABELS "unit")
+endif()
+
 # test_dsp: DSP signal processing
 if(ENI_BUILD_DSP)
     add_executable(eni_test_dsp test_dsp.c)
