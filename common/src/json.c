@@ -198,7 +198,7 @@ static eni_status_t parse_object(eni_json_parser_t *p, eni_json_value_t *val)
 
     int count = 0;
     do {
-        if (count >= ENI_JSON_MAX_CHILDREN) { return ENI_ERR_OVERFLOW; }
+        if (count >= ENI_JSON_MAX_CHILDREN) { val->data.container.count = count; return ENI_ERR_OVERFLOW; }
 
         eni_json_value_t *child = &children[count];
         memset(child, 0, sizeof(*child));
@@ -213,7 +213,9 @@ static eni_status_t parse_object(eni_json_parser_t *p, eni_json_value_t *val)
         }
 
         rc = parse_value(p, child);
-        if (rc != ENI_OK) { val->data.container.count = count; return rc; }
+        /* Count the failed child too: it may own a children array of its own,
+         * which eni_json_free() can only reach through this count. */
+        if (rc != ENI_OK) { val->data.container.count = count + 1; return rc; }
 
         count++;
     } while (expect(p, ','));
@@ -249,7 +251,9 @@ static eni_status_t parse_array(eni_json_parser_t *p, eni_json_value_t *val)
         memset(child, 0, sizeof(*child));
 
         eni_status_t rc = parse_value(p, child);
-        if (rc != ENI_OK) { val->data.container.count = count; return rc; }
+        /* Count the failed child too: it may own a children array of its own,
+         * which eni_json_free() can only reach through this count. */
+        if (rc != ENI_OK) { val->data.container.count = count + 1; return rc; }
 
         count++;
     } while (expect(p, ','));
@@ -326,7 +330,9 @@ static eni_status_t parse_value(eni_json_parser_t *p, eni_json_value_t *val)
 
 eni_status_t eni_json_parse(const char *json_str, eni_json_value_t *root)
 {
-    if (!json_str || !root) return ENI_ERR_INVALID;
+    if (!root) return ENI_ERR_INVALID;
+    memset(root, 0, sizeof(*root));
+    if (!json_str) return ENI_ERR_INVALID;
 
     eni_json_parser_t parser = {
         .src   = json_str,
@@ -335,9 +341,15 @@ eni_status_t eni_json_parse(const char *json_str, eni_json_value_t *root)
         .depth = 0,
     };
     memset(parser.error, 0, sizeof(parser.error));
-    memset(root, 0, sizeof(*root));
 
-    return parse_value(&parser, root);
+    eni_status_t rc = parse_value(&parser, root);
+    if (rc != ENI_OK) {
+        /* Release the partial tree here so no caller can leak it, and leave
+         * root empty so a caller's eni_json_free() is still a no-op. */
+        eni_json_free(root);
+        memset(root, 0, sizeof(*root));
+    }
+    return rc;
 }
 
 void eni_json_free(eni_json_value_t *val)
