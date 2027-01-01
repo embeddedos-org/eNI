@@ -224,6 +224,20 @@ endif()
 add_test(NAME eni_platform_extended_tests COMMAND eni_test_platform_extended)
 set_tests_properties(eni_platform_extended_tests PROPERTIES LABELS "unit")
 
+# test_eipc_bridge_ack: result of polling for an acknowledgement.
+# Built against a mock of the eIPC SDK, so it needs no eIPC checkout.
+if(NOT ENI_EIPC_ENABLED)
+    add_executable(eni_test_eipc_bridge_ack
+        test_eipc_bridge_ack.c
+        ${CMAKE_CURRENT_SOURCE_DIR}/../common/src/eipc_bridge.c)
+    target_include_directories(eni_test_eipc_bridge_ack PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/mocks/eipc)
+    target_compile_definitions(eni_test_eipc_bridge_ack PRIVATE ENI_EIPC_ENABLED)
+    target_link_libraries(eni_test_eipc_bridge_ack PRIVATE eni_common)
+    add_test(NAME eni_eipc_bridge_ack_tests COMMAND eni_test_eipc_bridge_ack)
+    set_tests_properties(eni_eipc_bridge_ack_tests PROPERTIES LABELS "unit")
+endif()
+
 # test_dsp: DSP signal processing
 if(ENI_BUILD_DSP)
     add_executable(eni_test_dsp test_dsp.c)
