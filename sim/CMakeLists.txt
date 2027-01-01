@@ -14,7 +14,10 @@ target_include_directories(eni_sim PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}/include
 )
 
-target_link_libraries(eni_sim PRIVATE m)
+# Windows has no separate math library; MSVC would look for m.lib.
+if(NOT WIN32)
+    target_link_libraries(eni_sim PRIVATE m)
+endif()
 
 # --- Tests ----------------------------------------------------------------
 option(ENI_SIM_BUILD_TESTS "Build simulation tests" OFF)
