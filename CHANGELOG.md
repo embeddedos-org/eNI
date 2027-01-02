@@ -1,5 +1,15 @@
 # Changelog
 
+## [Unreleased]
+
+### Fixed
+- `tools/quantize_model.py`: A failed output validation no longer deletes the
+  file at `--output`. Nothing is written to that path until validation passes,
+  so a failure had no partial output to clean up — the removal could only
+  destroy a file that existed before the run, such as a previous good
+  quantization. The tool still exits non-zero and still refuses to write an
+  invalid model.
+
 ## [3.0.1] - 2026-05-16
 
 ### Production Release — Unified EmbeddedOS-org v3.0.1

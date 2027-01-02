@@ -6,13 +6,15 @@
 Covers read_eni_model's version/layer-count/weight-count guards, the
 already-quantized refusal, the --info ONNX path without the onnx package,
 and the _output_valid fail-closed gates (zero-weight and bad-dequant
-outputs are deleted, never written). Part of the eNI#44 coverage drive.
+outputs are never written, and a pre-existing file at the output path is
+left untouched). Part of the eNI#44 coverage drive.
 """
 
 import os
 import struct
 import tempfile
 import unittest
+from contextlib import ExitStack
 from unittest.mock import patch
 
 from tools.quantize_model import (
@@ -144,14 +146,12 @@ class TestMainValidation(unittest.TestCase):
             self.assertFalse(os.path.exists(out))
 
     def test_output_validation_rejects_zero_weights(self):
-        # A quantizer that emits all-zero weights must fail closed, and any
-        # partial output file must be deleted.
+        # A quantizer that emits all-zero weights must fail closed without
+        # writing the output.
         with tempfile.TemporaryDirectory() as d:
             inp = os.path.join(d, "m.eni_model")
             out = os.path.join(d, "o.q")
             self._write_float_model(inp, [0.1, -0.5, 0.9, -0.05, 0.33, 1.5, -1.2, 0.01])
-            with open(out, "wb") as f:
-                f.write(b"partial")
             with patch(
                 "tools.quantize_model.quantize_weights",
                 return_value=([0] * 8, 0.1, 0),
@@ -159,6 +159,53 @@ class TestMainValidation(unittest.TestCase):
                 main(["-i", inp, "-o", out])
             self.assertNotEqual(cm.exception.code, 0)
             self.assertFalse(os.path.exists(out))
+
+    def test_failed_validation_leaves_a_pre_existing_output_untouched(self):
+        # Nothing is written to args.output until validation has passed, so a
+        # failure has no partial output to clean up. The only file the old
+        # cleanup could remove was one that existed before the run -- a
+        # previous good quantization, or whatever the user pointed -o at.
+        cases = {
+            # all-zero quantized weights against non-zero source
+            "zero_weights": ([0] * 8, None),
+            # dequantization drifting far beyond one scale step
+            "bad_dequant": ([10] * 8, [999.0] * 8),
+        }
+        for name, (quantized, dequantized) in cases.items():
+            with self.subTest(case=name):
+                with tempfile.TemporaryDirectory() as d:
+                    inp = os.path.join(d, "m.eni_model")
+                    out = os.path.join(d, "production.q")
+                    self._write_float_model(
+                        inp, [0.1, -0.5, 0.9, -0.05, 0.33, 1.5, -1.2, 0.01]
+                    )
+                    precious = b"a previous good quantization"
+                    with open(out, "wb") as f:
+                        f.write(precious)
+
+                    with ExitStack() as stack:
+                        stack.enter_context(
+                            patch(
+                                "tools.quantize_model.quantize_weights",
+                                return_value=(quantized, 0.1, 0),
+                            )
+                        )
+                        if dequantized is not None:
+                            stack.enter_context(
+                                patch(
+                                    "tools.quantize_model.dequantize_weights",
+                                    return_value=dequantized,
+                                )
+                            )
+                        cm = stack.enter_context(self.assertRaises(SystemExit))
+                        main(["-i", inp, "-o", out])
+
+                    self.assertNotEqual(cm.exception.code, 0)
+                    self.assertTrue(
+                        os.path.exists(out), "pre-existing output was deleted"
+                    )
+                    with open(out, "rb") as f:
+                        self.assertEqual(f.read(), precious)
 
     def test_output_validation_rejects_bad_dequant(self):
         # Quantized weights whose dequantization drifts beyond one scale
