@@ -28,3 +28,6 @@ __pycache__/
 .venv/
 target/
 .pytest_cache/
+
+# CTest output of a run in the source folder
+/Testing/
